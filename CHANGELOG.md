@@ -7,6 +7,12 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Reworked the README to explain harness-independent MCP and LSP access,
+  on-demand discovery, shell composition, retained sessions, provider scope,
+  and credential management, with practical examples.
+
 ## [0.5.0] - 2026-09-17
 
 ### Added
