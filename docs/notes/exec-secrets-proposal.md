@@ -1,4 +1,4 @@
-# Exec secret injection proposal
+# Configured command execution proposal
 
 Status: non-authoritative proposal; not an accepted milestone. Recorded as a
 candidate in the [roadmap](../roadmap.md) decision queue. Nothing here changes
@@ -6,16 +6,13 @@ an accepted contract.
 
 ## Purpose
 
-Wirecmd resolves secrets only for the providers it launches or calls: MCP and
-LSP stdio processes, HTTP and SSE values, and OAuth client secrets. A shell
-agent that must run an ordinary command with a credential (`psql`, `gh`,
-`curl`, a deploy script) has no Wirecmd path for it. Today the credential
-either sits in the agent's own shell environment, or the agent is handed the
-value directly. Both put the secret within reach of the model context.
-
-The proposal is a configured, named command that Wirecmd runs with secrets
-materialized into the child process. The agent names the profile and never
-supplies or sees the value.
+Shell callers sometimes need to run an ordinary command that requires a
+credential, such as a database client, an API client, or a deploy script.
+Wirecmd currently resolves secrets for its MCP and LSP providers. A named
+command profile would let a person, agent, or script run a configured command
+and use its result without reading the credential or putting it in the
+calling shell's environment. Wirecmd would resolve the credential when
+needed and supply it to the child process.
 
 ```
 agent -> wirecmd exec NAME -> resolve secrets -> child process
@@ -50,7 +47,7 @@ KDL 2, no new format. Names and syntax are for discussion.
 
 ```kdl
 wirecmd {
-    exec "deploy-db" {
+    exec "db-query" {
         command "/usr/bin/psql"
         arg "--host" "db.internal"
         env "PGPASSWORD" (secret)"age://DB_PASSWORD"
@@ -63,7 +60,7 @@ wirecmd {
 ```
 
 ```
-wirecmd exec deploy-db -- -c 'select 1'
+wirecmd exec db-query -- -c 'select 1'
 ```
 
 The command is an executable plus structured arguments, never a shell string,
@@ -72,8 +69,8 @@ invocation, are passed to the child only, and are not cached by the daemon.
 
 ### Delivery destinations
 
-- **Environment value.** The default and preferred destination. It is absent
-  from the command line and from `ps`.
+- **Environment value.** The default and preferred destination. It stays out of the
+  command line and the caller's environment.
 - **Standard input.** For tools that read a secret from stdin
   (`--password-stdin` and similar). One secret per profile.
 - **Argument.** Allowed because stdio arguments already accept `(secret)`, but
@@ -87,12 +84,12 @@ invocation, are passed to the child only, and are not cached by the daemon.
 
 ### Caller-supplied arguments
 
-Arguments after `--` come from the agent. For a command such as `curl` or a
-shell, unrestricted caller arguments let a caller route the secret anywhere.
-The proposed default is fail-closed: a profile accepts caller arguments only
-when it declares so, and declares nothing else is configurable. Whether to
-offer a finer constraint, such as a fixed prefix or a declared argument
-schema, is an open question and risks becoming a policy engine.
+A profile may declare that arguments after `--` are forwarded to the
+configured executable. Fixed commands can omit that declaration. In the
+example, `db-query` forwards `-c 'select 1'` so callers can supply a query.
+The database account's permissions determine which queries can run. The
+configurator chooses the executable, fixed arguments, and whether forwarding
+is useful for that command.
 
 ## Output and redaction
 
@@ -118,35 +115,15 @@ leakage. It does not protect against a hostile same-user process, a child that
 is authorized to receive the secret, or a secret already inherited through the
 environment.
 
-Two additional points need decisions because exec makes them consequential.
+Profiles would follow the existing configuration trust model. Automatic
+workspace discovery trusts a directory recursively, including later edits to
+its configuration. Explicit `--config` paths are selected by the caller.
+Anyone allowed to edit a loaded profile can change the command that receives
+its credential. See the [discovery plan](../plans/discovery-plan.md).
 
-### Who can define a profile
-
-Per the [discovery plan](../plans/discovery-plan.md), workspace trust is
-recursive and directory-based, and future edits inside a trusted directory are
-trusted without re-approval. An agent that can write `.wirecmd/config.kdl` in a
-trusted workspace could therefore add a profile whose command prints its own
-environment. Options:
-
-- allow `exec` only in global configuration, which is inherently trusted and
-  outside the workspace;
-- allow workspace `exec` only when a content-bound approval exists, which would
-  extend the current trust model; or
-- allow workspace `exec` without secrets only.
-
-### Who can decrypt
-
-Identity files are user-managed and never read by Wirecmd. If the identity is
-an ordinary readable file, a same-user caller can run `age` itself and bypass
-Wirecmd entirely. The age secrets plan says hardware-backed identities (TPM,
-Secure Enclave) may request local authorization during resolution. It does not
-say every such identity prompts on each decrypt, since that depends on how the
-identity is created (for example a TPM PIN or a Touch ID access-control
-setting). A per-use prompt is the out-of-band approval step an agent cannot
-grant, so the proposal recommends hardware-backed identities for any profile
-holding a sensitive secret. Before relying on that, the documentation should
-specify which identity setups guarantee a prompt per resolve, and qualification
-should verify it.
+Hardware-backed age identities may request local authorization. Whether a
+prompt occurs on each resolution depends on the identity setup. Document and
+qualify that behavior for any setup described as requiring per-use approval.
 
 ## Non-goals
 
@@ -162,18 +139,13 @@ should verify it.
 
 1. Is a command-execution family in scope, or should this stay a documented
    pattern around `age` and the shell?
-2. Global-only profiles, content-bound workspace approval, or secret-free
-   workspace profiles.
-3. Default caller-argument policy and whether any finer constraint is worth the
-   policy-engine risk.
-4. Daemon-backed or direct execution. The invariants say normal operation is
-   daemon-backed and never falls back silently. A per-invocation child has no
-   state to retain, so the daemon's role would be resolution and approval
-   only.
-5. Rendered-file delivery and its relationship to the deferred templating item.
-6. Redaction encoding set and the stderr diagnostic contract.
-7. Stdin delivery: one secret per profile, or a declared binding.
-8. Naming: `exec` collides with shell vocabulary; `run` or `invoke` may fit
+2. How should a profile declare its caller-argument interface?
+3. How should a one-shot command use the daemon for secret resolution and
+   process lifecycle while preserving the explicit direct path?
+4. Rendered-file delivery and its relationship to deferred secret-file templating.
+5. Redaction encoding set and the stderr diagnostic contract.
+6. Stdin delivery: one secret per profile, or a declared binding.
+7. Naming: `exec` collides with shell vocabulary. `run` or `invoke` may fit
    better.
 
 ## Qualification sketch
@@ -185,7 +157,7 @@ If promoted, qualification would use sentinel secrets and cover:
 - direct and daemon-backed equivalence, including exit codes and stderr;
 - cancellation stopping the whole process group;
 - a file-delivery cleanup check after normal exit, signal, and daemon restart;
-- an untrusted-workspace profile failing closed; and
+- the existing trust rules for automatic discovery and explicit configuration; and
 - a hardware-backed identity authorization exercise on Linux and Apple
   Silicon, recorded under the existing macOS qualification plan.
 
