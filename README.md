@@ -1,28 +1,53 @@
 # Wire Command (`wirecmd`)
 
-Wirecmd makes configured tools available through a predictable shell interface
-for agents, humans, scripts, and CI. It discovers capabilities only when they
-are needed, keeps stdout composable, and lets ordinary shell tooling remain the
-integration layer.
+**Use MCP servers and language servers from any shell-capable AI agent,
+without depending on native MCP or LSP integrations in its harness.**
+
+Wirecmd is a shell-native capability runtime with a persistent local daemon.
+Configure providers outside your AI harness, discover their tools on demand,
+and reuse them across agents, terminals, scripts, and CI. MCP and LSP are the
+supported capability families today; ordinary shell tooling is the integration
+layer.
+
+## Why Wirecmd?
+
+- **Portable integrations:** share provider configuration across shell-capable
+  agents rather than maintaining a separate setup for each harness.
+- **On-demand discovery:** inspect tools and argument schemas only when needed,
+  instead of injecting the entire tool inventory into the model's context.
+- **Shell composition:** combine provider calls with Git, jq, ripgrep, and other
+  commands in one script, without a model round trip for every intermediate step.
+- **Persistent sessions:** retain initialized MCP connections and language
+  servers across CLI invocations while their retained identity remains valid.
+- **Project-aware or shared providers:** reuse an account-level MCP service
+  across projects, while keeping project-specific language servers or MCP
+  instances rooted in their own workspaces.
+- **User-managed credentials:** configure environment-backed or age-encrypted
+  secrets and supported OAuth flows outside the agent harness.
 
 ```text
-agent / human / automation
-          |
-          v
-        shell
-          |
-          v
-       wirecmd
-          |
-          v
-  MCP servers and language servers
+agents / humans / scripts / CI
+             |
+             v
+      wirecmd CLI (shell)
+             |
+             v
+       local daemon
+       /     |     \
+      v      v      v
+ project A  global  project B
+  Go LSP     MCP    TypeScript LSP
 ```
 
-Wirecmd currently provides:
+The diagram illustrates one possible configuration. Providers are configured
+explicitly; Wirecmd does not install servers or infer their semantics.
+
+## Supported capabilities
 
 - MCP tools and resources over stdio, Streamable HTTP, and legacy HTTP+SSE;
 - SDK-backed OAuth for protected Streamable HTTP servers;
-- native, selector-routed LSP navigation and read-only inspection;
+- native, selector-routed LSP navigation, references, hover, signature help,
+  and document and workspace symbols;
 - KDL 2 configuration with automatic discovery, workspace trust, and optional
   age-backed secret stores; and
 - a foreground local daemon that retains upstream sessions between commands.
@@ -99,6 +124,34 @@ The daemon retains initialized sessions, so the example value survives across
 separate CLI invocations. Use the server's discovered tool names and focused
 help for other configurations.
 
+## Use from an agent or script
+
+An agent needs shell access to Wirecmd, the relevant configuration, and the
+running daemon. It can start with `wirecmd mcp`, inspect a selected provider,
+and request focused help before invoking an unfamiliar tool. There is no need
+for the harness to register every MCP tool or understand the upstream protocol.
+
+For example, after configuring the fixture in the first-call walkthrough,
+a shell script can invoke both tools without a model decision in between:
+
+```sh
+wirecmd mcp local tool set_value --value hello &&
+    wirecmd --format json mcp local tool read_value
+```
+
+For code navigation, configure a language server and its file selectors (see
+[LSP configuration](docs/configuration.md#lsp-definitions)). From a matching
+workspace, use the same CLI for read-only inspection, for example:
+
+```sh
+wirecmd lsp document-symbols --file main.go
+wirecmd lsp definition --file main.go --line 12 --column 5
+```
+
+The file and position are illustrative and must exist in the selected project.
+Wirecmd is not an editor, agent harness, or sandbox; the execution environment
+still controls shell access and permissions.
+
 ## Configuration
 
 Wirecmd can compose global configuration with trusted `.wirecmd/config.kdl`
@@ -111,15 +164,67 @@ After changing configuration used by the daemon, run:
 wirecmd daemon reload
 ```
 
+### Global configuration and project-scoped sessions
+
+Configuration location and instance scope are independent. A provider can be
+configured once in the global user configuration while running a separate
+instance for each resolved project root. Project configuration can also add
+or override definitions.
+
+For example, the following global configuration combines a shared remote
+account service with a project-scoped language server. Replace the illustrative
+endpoint and executable with real ones:
+
+```kdl
+wirecmd {
+    mcp "account-service" {
+        scope "global"
+        http "https://service.example.test/mcp"
+    }
+    lsp "typescript" {
+        selector language-id="typescript" pattern="**/*.ts"
+        stdio "typescript-language-server" {
+            arg "--stdio"
+        }
+    }
+}
+```
+
+- `workspace` (default): lifecycle ownership and provider root follow the
+  canonical project root, not every literal subdirectory visited by an agent.
+- `global`: lifecycle ownership and the default provider root belong to
+  Wirecmd's global configuration directory. Equivalent providers can reuse a
+  retained instance across projects. Global HTTP and SSE providers can be
+  context-free; global stdio MCP and LSP providers require that directory.
+
+Reuse still depends on startup-affecting configuration and sensitive identity.
+A change in credentials or a materialized context value can require a separate
+instance even when scope is global. Wirecmd resolves the project root using an
+explicit `root`, the nearest workspace configuration, and optional Git
+discovery, with documented fallbacks. See [scope behavior](docs/configuration.md#project-root-and-scope-behavior).
+
 An MCP definition selects exactly one of stdio, Streamable HTTP, or legacy
-HTTP+SSE. LSP definitions supply their executable, arguments, environment,
-language IDs, and selectors. Wirecmd resolves one project root from an explicit
-`root`, the nearest `.wirecmd/config.kdl`, and optional Git discovery; it does
-not infer or install language servers. MCP and LSP definitions default to
-`workspace` scope, so `scope "workspace"` is optional. Use `scope "global"`
-for a provider whose lifecycle and default root belong to Wirecmd's global
-configuration directory rather than the current project. Global HTTP providers
-can be context-free; global stdio MCP and LSP providers require that directory.
+HTTP+SSE. LSP definitions supply executables, arguments, environment, language
+IDs, and selectors.
+
+### Credentials and invocation context
+
+Secret references keep literal credentials out of configuration files. For
+example, in the `stdio` block of a configured provider:
+
+```kdl
+env ACCESS_TOKEN=(secret)"env://ACCESS_TOKEN"
+env API_KEY=(secret)"age://API_KEY"
+```
+
+`env://` reads the invoking CLI environment; `age://` resolves a selected
+secret from encrypted stores using the configured age identities. Global
+providers use the global age store, while workspace providers can use the
+trusted workspace-to-global lookup. Wirecmd resolves only the selected
+provider's references and redacts resolved values from Wirecmd-controlled
+output. This is not a security sandbox against hostile same-user processes.
+See [secret references](docs/configuration.md#secret-references) and the
+[age secrets plan](docs/plans/age-secrets-plan.md) for setup and boundaries.
 
 Provider inputs can explicitly materialize call context with `(template)` and
 `${wirecmd.cwd}`, `${wirecmd.project-root}`, or `${wirecmd.global-root}`. This
