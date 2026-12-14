@@ -45,8 +45,10 @@ Provider-consumed values may explicitly materialize canonical caller CWD,
 project root, and global Wirecmd root through context templates.
 
 Modern and legacy initialized stdio and Streamable HTTP are qualified. Legacy
-HTTP+SSE is qualified through stable SDK v1.8.0; transparent SSE OAuth remains
-deferred.
+HTTP+SSE is qualified with the official Go SDK, using its protocol revision
+selection. Transparent OAuth for legacy HTTP+SSE remains deferred. The Go SDK
+v1.9.1 legacy SSE transport still exposes a custom HTTP client as its extension
+point, while Streamable HTTP has an SDK OAuth handler.
 
 Normal operations remain daemon-backed and must fail clearly when the daemon is
 offline. `--direct` is the explicit one-shot path. SDK protocol types and MCP
@@ -61,9 +63,6 @@ metadata needed to reuse retained daemon instances. Workspace discovery uses
 `.wirecmd/config.kdl` and `.wirecmd/secrets.json.age`; the former top-level
 workspace filename is not part of discovery. The exact contract and
 qualification requirements are in the [age secrets plan](plans/age-secrets-plan.md).
-Physical Apple Silicon qualification of Secure Enclave-backed age resolution
-remains pending; v0.4.0 was explicitly published first to provide the tagged
-build for that test, so no physical-device qualification is claimed yet.
 
 ## Implemented v0.5.0 milestone
 
@@ -81,26 +80,30 @@ complete contract is in the [context templates plan](plans/context-templates-pla
 
 ## Decision queue
 
-### 1. LSP runtime configuration prerequisite
+### 1. Candidate LSP diagnostics
 
-The implemented `initialization-options` contract uses one strict arbitrary
-JSON value, with context expansion limited to JSON string values. Workspace
-settings and asynchronous or indefinitely running LSP behavior remain
-undecided and must not be inferred from this narrow configuration facility.
+Start with one explicitly configured language server. Define what one shell
+call returns and how it establishes freshness. Check whether the server can
+answer a bounded pull request or requires push notifications, and whether it
+needs workspace settings. Use that evidence to decide the runtime contract.
+Any promoted slice requires deterministic fixtures and qualification with a
+real server. `gopls` is a possible qualification target.
 
-### 2. Candidate LSP diagnostics and later edit-oriented operations
+### 2. Candidate configured command execution
 
-Once the runtime-configuration and asynchronous-notification boundaries are
-settled, diagnostics are the leading candidate for the next LSP slice. Rename,
-code actions, and other edit-oriented operations remain later candidates
-because LSP commonly returns edits for a client to apply; their preview,
-conflict, filesystem, and agent-tool semantics require a separate decision
-rather than an assumed mini-editor implementation. Any promoted LSP milestone
-requires deterministic fixtures and a real explicitly configured server
-qualification; `gopls` may be a test target but must never become production
-routing knowledge.
+Explore running named, configured commands through Wirecmd so callers can use
+credential-dependent tools without handling the credential directly. Start by
+deciding the smallest useful invocation and credential-delivery contract. The
+[configured command execution proposal](notes/exec-secrets-proposal.md) sketches
+options for discussion.
 
-### 3. Candidate additional MCP primitives
+### 3. Later LSP edit operations
+
+Rename, code actions, and other edit-oriented operations need a separate
+decision about preview, conflicts, filesystem writes, and the shell contract
+for edits returned by the server.
+
+### 4. Candidate additional MCP primitives
 
 Evaluate prompts, subscriptions, Tasks, sampling, and richer elicitation by
 concrete shell/agent value. Do not pursue protocol breadth or competitor parity
@@ -108,7 +111,7 @@ as goals by themselves. Prefer official SDK APIs and preserve the existing
 semantic boundary; bring any confirmed SDK gap back for deliberation before a
 shim or dependency change.
 
-### 4. Candidate MCP-server frontend
+### 5. Candidate MCP-server frontend
 
 One future exploration is exposing Wirecmd's normalized daemon capabilities as
 a latest-revision MCP server. Before accepting that slice, deliberate whether
@@ -119,21 +122,11 @@ semantics and could eventually front native LSP operations or translate
 supported older upstream MCPs, but it must not drive a generic proxy framework
 or weaken the shell-first product boundary.
 
-### 5. Candidate configured command execution
+## Open qualification
 
-Explore running named, configured commands through Wirecmd so callers can use
-credential-dependent tools without handling the credential directly. The
-[configured command execution proposal](notes/exec-secrets-proposal.md) sketches
-the command interface, credential delivery, and output handling. It remains a
-roadmap candidate.
-
-## Completed external compatibility trigger
-
-Stable official Go SDK v1.8.0 exposes
-`ClientSessionOptions.ProtocolVersion`; the historical HTTP+SSE fixture and
-public `sse` configuration path are qualified without a local protocol stack.
-Future protocol changes still follow the dependency decision process and must
-preserve this SDK-owned boundary.
+Physical Apple Silicon qualification of Secure Enclave-backed age resolution
+remains open. Run the [release checklist](release-readiness.md) on the tagged
+build with a non-secret sentinel, independently of any upstream service.
 
 ## Deferred supporting work
 
