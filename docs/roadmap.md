@@ -119,6 +119,14 @@ semantics and could eventually front native LSP operations or translate
 supported older upstream MCPs, but it must not drive a generic proxy framework
 or weaken the shell-first product boundary.
 
+### 5. Candidate configured command execution
+
+Explore running named, configured commands through Wirecmd so callers can use
+credential-dependent tools without handling the credential directly. The
+[configured command execution proposal](notes/exec-secrets-proposal.md) sketches
+the command interface, credential delivery, and output handling. It remains a
+roadmap candidate.
+
 ## Completed external compatibility trigger
 
 Stable official Go SDK v1.8.0 exposes
