@@ -112,7 +112,7 @@ func TestLSPReservesOnlyBareNativeForms(t *testing.T) {
 func TestLSPStaticHelpDoesNotRequireConfiguration(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "relative-path-is-invalid-for-discovery")
 	t.Setenv("XDG_RUNTIME_DIR", "/not-an-available-runtime")
-	for _, args := range [][]string{{"lsp"}, {"--help", "lsp"}, {"--help", "lsp", "definition"}, {"--help", "lsp", "signature-help"}, {"--help", "lsp", "status"}} {
+	for _, args := range [][]string{{"lsp"}, {"--help", "lsp"}, {"--help", "lsp", "definition"}, {"--help", "lsp", "signature-help"}, {"--help", "lsp", "diagnostics"}, {"--help", "lsp", "status"}} {
 		code, output, stderr := invoke(t, args)
 		if code != exitOK || stderr != "" || json.Valid([]byte(output)) || !strings.Contains(output, "lsp") {
 			t.Fatalf("%v: code=%d stdout=%q stderr=%q", args, code, output, stderr)

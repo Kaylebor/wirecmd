@@ -32,7 +32,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const daemonProtocol = 15
+const daemonProtocol = 16
 
 type daemonAdmin struct {
 	command string

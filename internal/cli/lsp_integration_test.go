@@ -295,6 +295,7 @@ lsp "nonmatching" { selector language-id="html" pattern="**/*.html"; stdio %s { 
 		{"lsp", "hover", "--file", input, "--line", "1", "--column", "2"},
 		{"lsp", "signature-help", "--file", input, "--line", "1", "--column", "2"},
 		{"lsp", "document-symbols", "--file", input},
+		{"lsp", "diagnostics", "--file", input},
 		{"lsp", "workspace-symbols", "--query", "Needle"},
 		{"lsp", "workspace-symbols", "--query", ""},
 	}
@@ -312,7 +313,7 @@ lsp "nonmatching" { selector language-id="html" pattern="**/*.html"; stdio %s { 
 	statusOutput := mustInvokeLSP(t, []string{"--config", configPath, "lsp", "status"})
 	runtimeStatus := decodeOutput(t, statusOutput)["lsp"].(map[string]any)["providers"].([]any)[0].(map[string]any)["runtime"].(map[string]any)
 	capabilities := runtimeStatus["capabilities"].(map[string]any)
-	if capabilities["hover"] != true || capabilities["signature_help"] != true || capabilities["document_symbols"] != true || capabilities["workspace_symbols"] != true {
+	if capabilities["diagnostics"] != true || capabilities["hover"] != true || capabilities["signature_help"] != true || capabilities["document_symbols"] != true || capabilities["workspace_symbols"] != true {
 		t.Fatalf("inspection capabilities=%#v", capabilities)
 	}
 
@@ -332,6 +333,33 @@ lsp "nonmatching" { selector language-id="html" pattern="**/*.html"; stdio %s { 
 	workspaceResult := decodeOutput(t, mustInvokeLSP(t, []string{"--direct", "--config", configPath, "lsp", "workspace-symbols", "--query", "Needle"}))["lsp"].(map[string]any)
 	if workspaceResult["query"] != "Needle" || workspaceResult["workspace"] != canonicalPath(workspace) || len(workspaceResult["providers"].([]any)) != 2 || workspaceResult["symbols"].([]any)[0].(map[string]any)["name"] != "Needle" {
 		t.Fatalf("workspace symbols=%#v", workspaceResult)
+	}
+}
+
+func TestLSPDiagnosticsCapabilityErrors(t *testing.T) {
+	t.Setenv("WIRECMD_CLI_LSP_HELPER", "1")
+	t.Setenv("XDG_RUNTIME_DIR", testRuntimeDirectory(t))
+	startTestDaemon(t)
+	workspace := t.TempDir()
+	input := filepath.Join(workspace, "input.go")
+	writeSource(t, input, "package example")
+	for _, tc := range []struct{ name, env, code string }{
+		{"unavailable", "WIRECMD_LSP_UNSUPPORTED", "lsp_capability_unavailable"},
+		{"mismatch", "WIRECMD_LSP_DIAGNOSTIC_METHOD_NOT_FOUND", "lsp_capability_mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configPath := filepath.Join(workspace, tc.name+".kdl")
+			writeSource(t, configPath, fmt.Sprintf(`wirecmd {
+root %s
+lsp "fixture" { selector language-id="fixture"; stdio %s { arg "-test.run=TestCLILSPHelperProcess"; env %s="1" } }
+}`, strconv.Quote(workspace), strconv.Quote(os.Args[0]), tc.env))
+			for _, prefix := range [][]string{{"--direct"}, {}} {
+				code, output, stderr := invoke(t, append(prefix, "--config", configPath, "lsp", "diagnostics", "--file", input))
+				if code != exitProtocol || stderr != "" || decodeOutput(t, output)["error"].(map[string]any)["code"] != tc.code {
+					t.Fatalf("%v: code=%d stdout=%s stderr=%q", prefix, code, output, stderr)
+				}
+			}
+		})
 	}
 }
 
@@ -1078,6 +1106,10 @@ func (server cliLSPServer) Initialize(_ context.Context, params *protocol.Initia
 	capabilities := protocol.ServerCapabilities{
 		TextDocumentSync: &protocol.TextDocumentSyncOptions{OpenClose: &open, Change: &kind},
 	}
+	if params.Capabilities.TextDocument == nil || params.Capabilities.TextDocument.Diagnostic == nil {
+		return nil, fmt.Errorf("expected diagnostic client capability")
+	}
+	diagnosticID := "fixture-diagnostics"
 	if !server.unsupported {
 		capabilities = protocol.ServerCapabilities{
 			HoverProvider:           protocol.Boolean(true),
@@ -1088,6 +1120,7 @@ func (server cliLSPServer) Initialize(_ context.Context, params *protocol.Initia
 			ImplementationProvider:  protocol.Boolean(true),
 			ReferencesProvider:      protocol.Boolean(true),
 			DocumentSymbolProvider:  protocol.Boolean(true),
+			DiagnosticProvider:      &protocol.DiagnosticOptions{Identifier: &diagnosticID},
 			WorkspaceSymbolProvider: protocol.Boolean(true),
 			TextDocumentSync:        &protocol.TextDocumentSyncOptions{OpenClose: &open, Change: &kind},
 		}
@@ -1146,6 +1179,21 @@ func (server cliLSPServer) SignatureHelp(_ context.Context, _ *protocol.Signatur
 		Label: "fixture(value)", Documentation: &protocol.MarkupContent{Kind: protocol.MarkupKindMarkdown, Value: "**signature** " + server.provider},
 		Parameters: []protocol.ParameterInformation{{Label: protocol.String("value"), Documentation: protocol.String("fixture parameter")}},
 	}}}, nil
+}
+
+func (server cliLSPServer) Diagnostic(_ context.Context, params *protocol.DocumentDiagnosticParams) (protocol.DocumentDiagnosticReport, error) {
+	if server.unsupported || os.Getenv("WIRECMD_LSP_DIAGNOSTIC_METHOD_NOT_FOUND") == "1" {
+		return nil, jsonrpc2.ErrMethodNotFound
+	}
+	if params.PreviousResultID != nil || params.PartialResultToken != nil ||
+		params.Identifier == nil || *params.Identifier != "fixture-diagnostics" {
+		return nil, fmt.Errorf("expected a full diagnostic report request")
+	}
+	return &protocol.RelatedFullDocumentDiagnosticReport{
+		FullDocumentDiagnosticReport: protocol.FullDocumentDiagnosticReport{
+			Kind: "full", Items: []protocol.Diagnostic{{Message: protocol.String("diagnostic" + server.provider)}},
+		},
+	}, nil
 }
 
 func (server cliLSPServer) DocumentSymbol(_ context.Context, params *protocol.DocumentSymbolParams) (protocol.DocumentSymbolResult, error) {

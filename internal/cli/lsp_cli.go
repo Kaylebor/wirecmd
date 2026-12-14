@@ -31,6 +31,7 @@ const (
 	lspReferences       = "references"
 	lspHover            = "hover"
 	lspSignatureHelp    = "signature-help"
+	lspDiagnostics      = "diagnostics"
 	lspDocumentSymbols  = "document-symbols"
 	lspWorkspaceSymbols = "workspace-symbols"
 	lspStatus           = "status"
@@ -239,6 +240,7 @@ type lspProviderRun struct {
 	Hovers              []lspclient.Hover
 	Signatures          []lspclient.Signature
 	Symbols             []lspclient.Symbol
+	Diagnostics         []lspclient.Diagnostic
 	Err                 *appError
 	Unsupported         bool
 	OmitLocationsCount  bool
@@ -258,7 +260,7 @@ func isLSPNavigation(operation string) bool {
 
 func isLSPInspection(operation string) bool {
 	switch operation {
-	case lspHover, lspSignatureHelp, lspDocumentSymbols, lspWorkspaceSymbols:
+	case lspHover, lspSignatureHelp, lspDocumentSymbols, lspWorkspaceSymbols, lspDiagnostics:
 		return true
 	default:
 		return false
@@ -266,7 +268,7 @@ func isLSPInspection(operation string) bool {
 }
 
 func isLSPFileOperation(operation string) bool {
-	return isLSPNavigation(operation) || operation == lspHover || operation == lspSignatureHelp || operation == lspDocumentSymbols
+	return isLSPNavigation(operation) || operation == lspHover || operation == lspSignatureHelp || operation == lspDocumentSymbols || operation == lspDiagnostics
 }
 
 func isLSPPositionOperation(operation string) bool {
@@ -320,7 +322,7 @@ func parseLSPCommand(positionals []string, opts options) (lspRequest, *appError,
 	usage := "use wirecmd lsp " + operation
 	if isLSPPositionOperation(operation) {
 		usage += " --file PATH --line N --column N"
-	} else if operation == lspDocumentSymbols {
+	} else if isLSPFileOperation(operation) {
 		usage += " --file PATH"
 	} else if operation == lspWorkspaceSymbols {
 		usage += " --query TEXT"
@@ -384,6 +386,7 @@ func lspHelpText() string {
   wirecmd [client flags] lsp hover --file PATH --line N --column N
   wirecmd [client flags] lsp signature-help --file PATH --line N --column N
   wirecmd [client flags] lsp document-symbols --file PATH
+  wirecmd [client flags] lsp diagnostics --file PATH
   wirecmd [client flags] lsp workspace-symbols --query TEXT
   wirecmd [client flags] lsp status [--file PATH]
 
@@ -399,6 +402,9 @@ initialization-options value; status never displays that document.
 func lspOperationHelpText(operation string) string {
 	if operation == lspStatus {
 		return "Inspect configured LSP providers without starting them.\n\nUsage:\n  wirecmd [client flags] lsp status [--file PATH]\n"
+	}
+	if operation == lspDiagnostics {
+		return "Pull diagnostics for an on-disk file through matching providers that advertise support.\n\nUsage:\n  wirecmd [client flags] lsp diagnostics --file PATH\n\nPATH resolves from the caller CWD. Use initialization-options for server-specific opt-ins.\n"
 	}
 	if operation == lspDocumentSymbols {
 		return "Inspect document symbols through every matching capable provider.\n\nUsage:\n  wirecmd [client flags] lsp document-symbols --file PATH\n\nPATH resolves from the caller CWD.\n"
@@ -563,7 +569,7 @@ func validateLSPRequestInput(file string, request lspRequest, matches []lspMatch
 		switch {
 		case isLSPPositionOperation(request.Operation):
 			_, err = lspclient.PrepareTarget(file, uint32(request.Line), uint32(request.Column), match.LanguageID)
-		case request.Operation == lspDocumentSymbols:
+		case isLSPFileOperation(request.Operation):
 			_, err = lspclient.PrepareDocument(file, match.LanguageID)
 		}
 		if err != nil {
@@ -833,6 +839,7 @@ func redactLSPProviderRun(result *lspProviderRun, redactor *redactor) {
 		symbols = append(symbols, *symbol)
 	}
 	result.Symbols = symbols
+	result.Diagnostics = redactLSPDiagnostics(result.Diagnostics, redactor)
 	result.OmitLocationsCount = redactor.matchesProtectedJSONInt(len(result.Locations))
 	result.OmitHoversCount = redactor.matchesProtectedJSONInt(len(result.Hovers))
 	result.OmitSignaturesCount = redactor.matchesProtectedJSONInt(len(result.Signatures))
@@ -912,9 +919,13 @@ func callLSPRequest(ctx context.Context, session *lspclient.Session, file string
 		}
 		result.Signatures, err = session.SignatureHelp(ctx, target)
 		return err
-	case lspDocumentSymbols:
+	case lspDocumentSymbols, lspDiagnostics:
 		target, err := lspclient.PrepareDocument(file, languageID)
 		if err != nil {
+			return err
+		}
+		if request.Operation == lspDiagnostics {
+			result.Diagnostics, err = session.Diagnostics(ctx, target)
 			return err
 		}
 		result.Symbols, err = session.DocumentSymbols(ctx, target)
@@ -939,6 +950,8 @@ func aggregateLSPRequestResults(request lspRequest, workspace, file string, matc
 		return aggregateLSPHoverResults(request, file, matches, results)
 	case lspSignatureHelp:
 		return aggregateLSPSignatureResults(request, file, matches, results)
+	case lspDiagnostics:
+		return aggregateLSPDiagnostics(file, matches, results)
 	case lspDocumentSymbols, lspWorkspaceSymbols:
 		return aggregateLSPSymbolResults(request, workspace, file, matches, results)
 	default:
@@ -1221,9 +1234,12 @@ func lspOperationError(err error, operation string) *appError {
 	case errors.Is(err, lspclient.ErrStart):
 		return transportError("lsp_instance_unavailable", err.Error(), "correct the configured LSP executable or environment")
 	case errors.As(err, &pathErr), errors.As(err, &position):
+		if operation == lspDiagnostics {
+			return invocationError("lsp_file_invalid", err.Error(), "supply a readable UTF-8 file with --file PATH")
+		}
 		return invocationError("lsp_position_invalid", err.Error(), "supply a readable file and a valid one-based line and column")
 	case errors.Is(err, lspclient.ErrCapabilityUnavailable):
-		return protocolError("lsp_capability_unavailable", err.Error(), "configure a matching LSP that supports textDocument/"+operation)
+		return protocolError("lsp_capability_unavailable", err.Error(), "configure a matching LSP that supports "+lspProtocolMethod(operation))
 	case errors.Is(err, lspclient.ErrEncodingUnsupported):
 		return protocolError("lsp_encoding_unsupported", err.Error(), "configure an LSP server that supports UTF-16 positions")
 	case errors.Is(err, lspclient.ErrResultUnsupported):
@@ -1245,6 +1261,8 @@ func lspProtocolMethod(operation string) string {
 	switch operation {
 	case lspWorkspaceSymbols:
 		return "workspace/symbol"
+	case lspDiagnostics:
+		return "textDocument/diagnostic"
 	case lspDocumentSymbols:
 		return "textDocument/documentSymbol"
 	case lspTypeDefinition:

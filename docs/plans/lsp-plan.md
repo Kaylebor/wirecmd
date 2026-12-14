@@ -1,6 +1,6 @@
 # Native LSP Navigation and Inspection
 
-Status: automatic multi-provider navigation, signature help, hover, and symbol inspection are
+Status: automatic multi-provider navigation, signature help, hover, symbol inspection, and pull diagnostics are
 implemented and qualified
 
 ## Objective
@@ -23,6 +23,7 @@ wirecmd lsp references [--include-declaration] --file PATH --line N --column N
 wirecmd lsp hover --file PATH --line N --column N
 wirecmd lsp signature-help --file PATH --line N --column N
 wirecmd lsp document-symbols --file PATH
+wirecmd lsp diagnostics --file PATH
 wirecmd lsp workspace-symbols --query TEXT
 wirecmd lsp status [--file PATH]
 wirecmd --help lsp [OPERATION]
@@ -79,12 +80,25 @@ value; explicit null preserves no-active-parameter, while absent and
 out-of-range values use the LSP defaults. A null result is a successful empty
 signature list.
 
-The four inspection operations advertise the corresponding negotiated
+The inspection operations advertise the corresponding negotiated
 capabilities in `lsp status`. File inspection opens and synchronizes the
 requested document as needed; workspace search does not open a document.
 Pretty hover output shows the file and position, provider labels, optional
 ranges, and complete content blocks (with code-language labels), while symbol
 output uses the existing indented JSON presentation.
+
+Diagnostics synchronizes the requested on-disk document and requests a full
+report from each matching provider that advertised `diagnosticProvider`.
+Server-specific opt-ins belong in `initialization-options`. For example,
+`gopls` accepts `{"pullDiagnostics":true}`. There is no separate Wirecmd switch.
+The result includes provider-attributed diagnostics in provider and report
+order, with a one-based UTF-16 range, message, and optional severity, source,
+and integer or string code. An empty successful report contributes no entries.
+An explicit empty report kind with a valid items array is accepted as a full
+report. Missing or unknown kinds and unchanged reports are upstream errors.
+The request has no previous result ID or partial-result token. Push diagnostics,
+related-document reports, workspace diagnostics, and cached result IDs are
+outside this operation. The private daemon protocol is 16.
 
 Presentation follows the [output contract](output-plan.md): compact JSON for
 pipes, contextual terminal output by default, and guaranteed machine output

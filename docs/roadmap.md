@@ -78,18 +78,15 @@ project-root, and global-root values, and LSP definitions may pass one strict
 JSON initialization value with expansion limited to its string values. The
 complete contract is in the [context templates plan](plans/context-templates-plan.md).
 
+## Implemented since v0.5.0
+
+Document pull diagnostics uses the advertised LSP capability and existing
+initialization options. The [LSP plan](plans/lsp-plan.md) defines synchronization,
+provider outcomes, and the report contract.
+
 ## Decision queue
 
-### 1. Candidate LSP diagnostics
-
-Start with one explicitly configured language server. Define what one shell
-call returns and how it establishes freshness. Check whether the server can
-answer a bounded pull request or requires push notifications, and whether it
-needs workspace settings. Use that evidence to decide the runtime contract.
-Any promoted slice requires deterministic fixtures and qualification with a
-real server. `gopls` is a possible qualification target.
-
-### 2. Candidate configured command execution
+### 1. Candidate configured command execution
 
 Explore running named, configured commands through Wirecmd so callers can use
 credential-dependent tools without handling the credential directly. Start by
@@ -97,13 +94,13 @@ deciding the smallest useful invocation and credential-delivery contract. The
 [configured command execution proposal](notes/exec-secrets-proposal.md) sketches
 options for discussion.
 
-### 3. Later LSP edit operations
+### 2. Later LSP edit operations
 
 Rename, code actions, and other edit-oriented operations need a separate
 decision about preview, conflicts, filesystem writes, and the shell contract
 for edits returned by the server.
 
-### 4. Candidate additional MCP primitives
+### 3. Candidate additional MCP primitives
 
 Evaluate prompts, subscriptions, Tasks, sampling, and richer elicitation by
 concrete shell/agent value. Do not pursue protocol breadth or competitor parity
@@ -111,7 +108,7 @@ as goals by themselves. Prefer official SDK APIs and preserve the existing
 semantic boundary; bring any confirmed SDK gap back for deliberation before a
 shim or dependency change.
 
-### 5. Candidate MCP-server frontend
+### 4. Candidate MCP-server frontend
 
 One future exploration is exposing Wirecmd's normalized daemon capabilities as
 a latest-revision MCP server. Before accepting that slice, deliberate whether

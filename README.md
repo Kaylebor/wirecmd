@@ -47,7 +47,7 @@ explicitly; Wirecmd does not install servers or infer their semantics.
 - MCP tools and resources over stdio, Streamable HTTP, and legacy HTTP+SSE;
 - SDK-backed OAuth for protected Streamable HTTP servers;
 - native, selector-routed LSP navigation, references, hover, signature help,
-  and document and workspace symbols;
+  document and workspace symbols, and pull diagnostics;
 - KDL 2 configuration with automatic discovery, workspace trust, and optional
   age-backed secret stores; and
 - a foreground local daemon that retains upstream sessions between commands.
@@ -145,6 +145,7 @@ workspace, use the same CLI for read-only inspection, for example:
 
 ```sh
 wirecmd lsp document-symbols --file main.go
+wirecmd lsp diagnostics --file main.go
 wirecmd lsp definition --file main.go --line 12 --column 5
 ```
 
