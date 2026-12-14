@@ -9,6 +9,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Updated the MCP Go SDK to v1.9.1 for transport and tool-input fixes, and
+  refreshed configuration, JSON, keyring, OAuth, and supporting dependencies.
 - Reworked the README to explain harness-independent MCP and LSP access,
   on-demand discovery, shell composition, retained sessions, provider scope,
   and credential management, with practical examples.

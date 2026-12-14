@@ -40,7 +40,7 @@ structured result and error contracts, daemon/direct split, stdio and
 Streamable HTTP and legacy HTTP+SSE MCP transports, SDK-backed OAuth for
 Streamable HTTP, MCP resources, and the documented native LSP operations.
 Modern and legacy initialized stdio and Streamable HTTP are qualified, as is
-legacy HTTP+SSE through stable SDK v1.8.0. Transparent OAuth for legacy SSE
+legacy HTTP+SSE using the official Go SDK. Transparent OAuth for legacy SSE
 remains deferred under the [SSE milestone](plans/sse-plan.md). The release also
 supports optional age-backed secret resolution under the
 [age secrets plan](plans/age-secrets-plan.md), workspace and global provider
