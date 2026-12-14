@@ -43,7 +43,7 @@ installation, and the first commands to run.
   - [OAuth](plans/oauth-plan.md): transparent authorization and encrypted
     credential persistence.
   - [LSP](plans/lsp-plan.md): server-neutral navigation, signature help,
-    inspection, routing, and lifecycle.
+    inspection, pull diagnostics, routing, and lifecycle.
   - [Initial validation](plans/validation-plan.md): acceptance criteria and the
     completed first validation milestone.
   - [Protocol compatibility](plans/compatibility-plan.md): supported MCP

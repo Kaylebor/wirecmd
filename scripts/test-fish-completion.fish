@@ -47,6 +47,7 @@ candidates "$prefix "
 require --format
 require auth
 require mcp
+require exec
 reject daemon # --config is forbidden for daemon administration
 
 candidates "$prefix mcp "

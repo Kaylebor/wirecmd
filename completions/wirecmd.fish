@@ -107,6 +107,7 @@ function __wirecmd_candidates
             end
             printf '%b\n' 'lsp\tNative LSP navigation and inspection'
             printf '%b\n' 'mcp\tConfigured MCP capabilities'
+            printf '%b\n' 'exec\tRun a configured local command'
         end
         return
     end

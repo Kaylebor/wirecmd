@@ -1,12 +1,12 @@
 ---
 name: wirecmd
-description: Discover and compose Wirecmd capabilities from the shell, including trusted workspace configuration, age-backed secrets, focused help, native LSP navigation and inspection, projected arguments, lossless JSON calls, and transparent OAuth-backed HTTP servers.
+description: Discover and compose Wirecmd capabilities from the shell, including trusted workspace configuration, age-backed secrets, focused help, native LSP navigation and pull diagnostics, configured local commands, projected arguments, lossless JSON calls, and transparent OAuth-backed HTTP servers.
 ---
 
 # Wirecmd
 
 Use Wirecmd as a shell-native capability interface. Keep client flags before
-the server and tool names. Pipes default to compact JSON; terminals default to
+the server and tool names. Structured results default to compact JSON in pipes. Terminals default to
 readable discovery/administration/errors and indented JSON tool results. Use
 `--format json --color never` before positional names whenever machine output
 is required, especially in a PTY. Send no assumptions about the upstream
@@ -20,7 +20,7 @@ separately when browser interaction is not permitted.
 
 ## Select configuration
 
-Normal calls need `wirecmd daemon run` in a persistent foreground terminal or
+Normal MCP and LSP calls need `wirecmd daemon run` in a persistent foreground terminal or
 process session. Do not pass it --config; configuration is selected by each
 caller. On Linux, XDG_RUNTIME_DIR must be absolute, private, and same-user;
 macOS can use its validated per-user temporary directory when unset.
@@ -218,7 +218,7 @@ wirecmd auth status SERVER
 wirecmd auth logout SERVER
 ```
 
-Normal commands and auth administration use the daemon. Use `--direct` only
+Normal MCP calls and auth administration use the daemon. Use `--direct` only
 for deliberate one-shot testing or diagnosis. `status` is local-only;
 `logout` removes Wirecmd's local credential and retires matching daemon
 sessions. OAuth URLs and browser diagnostics go to stderr, never stdout.
@@ -308,6 +308,15 @@ wirecmd --config PATH --json '{"query":"text"}' mcp SERVER tool TOOL
 printf '%s\n' '{"query":"text"}' | wirecmd --config PATH --stdin mcp SERVER tool TOOL
 wirecmd --config PATH mcp SERVER '{"tool":"TOOL","arguments":{"query":"text"}}'
 ```
+
+## Run configured local commands
+
+Start with `wirecmd --help exec`. Run a known profile with `wirecmd exec NAME`.
+The profile supplies fixed arguments and environment overrides. Use
+`(secret)"env://NAME"` or `(secret)"age://NAME"` in configured environment
+values. Pipe input through stdin when needed. Exec runs locally as the
+invoking account, streams the child's stdout and stderr with configured
+secrets masked, and returns its exit status on normal completion.
 
 ## Compose and recover
 

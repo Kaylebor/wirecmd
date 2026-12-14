@@ -397,6 +397,7 @@ func globalHelpText() string {
 Commands:
   mcp      discover and invoke configured MCP tools and resources
   lsp      navigate and inspect source through configured language servers
+  exec     run a configured command locally
   daemon   run, inspect, or reload the local daemon
   config   manage workspace configuration trust
   auth     manage OAuth credentials for configured HTTP servers
@@ -422,15 +423,18 @@ optional Git project signal with the KDL 2 setting git-root #false.
 Provider inputs can opt into canonical call paths with (template) and
 ${wirecmd.cwd}, ${wirecmd.project-root}, or ${wirecmd.global-root}; expansion
 is explicit and single-pass.
-Normal capability calls are daemon-backed and never fall back to --direct.
+Normal MCP and LSP calls require the daemon and never fall back to --direct.
+Configured exec commands run locally.
 
 Start here:
   wirecmd daemon run
   wirecmd mcp
   wirecmd --help mcp SERVER tool TOOL
   wirecmd --help lsp
+  wirecmd --help exec
 
-Command results default to compact JSON when piped. Help remains plain text.
+Structured Wirecmd results default to compact JSON when piped. Help is plain
+text. Exec streams child output with configured secrets masked.
 For machine output in a terminal, use --format json --color never. Diagnostics
 go to stderr.
 `
