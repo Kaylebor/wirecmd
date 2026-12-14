@@ -123,6 +123,7 @@ type Capabilities struct {
 	References       bool   `json:"references"`
 	Hover            bool   `json:"hover"`
 	SignatureHelp    bool   `json:"signature_help"`
+	Diagnostics      bool   `json:"diagnostics"`
 	DocumentSymbols  bool   `json:"document_symbols"`
 	WorkspaceSymbols bool   `json:"workspace_symbols"`
 	PositionEncoding string `json:"position_encoding"`
@@ -255,19 +256,20 @@ func (c *rejectingClient) TextDocumentContentRefresh(context.Context, *protocol.
 
 // Session is one initialized LSP process and its disk-document mirror.
 type Session struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	stdout    io.ReadCloser
-	conn      jsonrpc2.Conn
-	server    protocol.Server
-	client    *rejectingClient
-	syncKind  protocol.TextDocumentSyncKind
-	openClose bool
-	documents map[string]*document
-	closed    bool
-	ctx       context.Context
-	status    Status
+	mu                   sync.Mutex
+	cmd                  *exec.Cmd
+	stdin                io.WriteCloser
+	stdout               io.ReadCloser
+	conn                 jsonrpc2.Conn
+	server               protocol.Server
+	client               *rejectingClient
+	syncKind             protocol.TextDocumentSyncKind
+	openClose            bool
+	documents            map[string]*document
+	closed               bool
+	ctx                  context.Context
+	status               Status
+	diagnosticIdentifier *string
 }
 
 type pipe struct {
@@ -349,6 +351,7 @@ func Start(ctx context.Context, command Command, workspace, version string, init
 				},
 			},
 			TextDocument: &protocol.TextDocumentClientCapabilities{
+				Diagnostic:      &protocol.DiagnosticClientCapabilities{DynamicRegistration: &falseValue, RelatedDocumentSupport: &falseValue},
 				Synchronization: &protocol.TextDocumentSyncClientCapabilities{DynamicRegistration: &falseValue, WillSave: &falseValue, WillSaveWaitUntil: &falseValue, DidSave: &falseValue},
 				Hover:           &protocol.HoverClientCapabilities{DynamicRegistration: &falseValue, ContentFormat: []protocol.MarkupKind{protocol.MarkupKindMarkdown, protocol.MarkupKindPlainText}},
 				SignatureHelp: &protocol.SignatureHelpClientCapabilities{
@@ -412,6 +415,7 @@ func Start(ctx context.Context, command Command, workspace, version string, init
 			References:       referencesSupported(initialized.Capabilities.ReferencesProvider),
 			Hover:            hoverSupported(initialized.Capabilities.HoverProvider),
 			SignatureHelp:    signatureHelpSupported(initialized.Capabilities.SignatureHelpProvider),
+			Diagnostics:      initialized.Capabilities.DiagnosticProvider != nil,
 			DocumentSymbols:  documentSymbolsSupported(initialized.Capabilities.DocumentSymbolProvider),
 			WorkspaceSymbols: workspaceSymbolsSupported(initialized.Capabilities.WorkspaceSymbolProvider),
 			PositionEncoding: string(encoding),
@@ -422,7 +426,7 @@ func Start(ctx context.Context, command Command, workspace, version string, init
 	if value, ok := initialized.ServerInfo.Version.Get(); ok {
 		status.ServerVersion = value
 	}
-	return &Session{cmd: cmd, stdin: stdin, stdout: stdout, conn: conn, server: server, client: client, syncKind: syncKind, openClose: openClose, documents: map[string]*document{}, ctx: ctx, status: status}, nil
+	return &Session{cmd: cmd, stdin: stdin, stdout: stdout, conn: conn, server: server, client: client, syncKind: syncKind, openClose: openClose, documents: map[string]*document{}, ctx: ctx, status: status, diagnosticIdentifier: diagnosticIdentifier(initialized.Capabilities.DiagnosticProvider)}, nil
 }
 
 func rawInitializationOptions(raw []byte) protocol.LSPAny {

@@ -322,6 +322,11 @@ and explicit `null` are valid. A stronger declaration replaces the whole value;
 omission inherits a weaker declaration and omits `initializationOptions` when
 none exists. Documents are never deep-merged.
 
+For `wirecmd lsp diagnostics --file PATH`, Wirecmd uses the server’s advertised
+`diagnosticProvider`. If the server requires an opt-in, put it in
+`initialization-options`. For example, use `initialization-options #"{"pullDiagnostics":true}"#`
+with `gopls`.
+
 Annotate the JSON string with `(template)` to expand context references inside
 JSON string values only. Object names, numbers, and structure are not template
 destinations, and secret references are not supported inside the document.

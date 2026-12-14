@@ -93,6 +93,8 @@ candidates "$prefix mcp alpha tool tool --format "
 empty
 candidates "$prefix --json '{}' mcp "
 empty
+candidates "$prefix lsp "
+require diagnostics
 candidates "$prefix auth "
 require login
 require status

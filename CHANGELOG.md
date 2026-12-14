@@ -7,6 +7,11 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added `wirecmd lsp diagnostics --file PATH` for servers that advertise
+  document pull diagnostics.
+
 ### Changed
 
 - Updated the MCP Go SDK to v1.9.1 for transport and tool-input fixes, and

@@ -113,6 +113,7 @@ wirecmd lsp references --file ./main.go --line 21 --column 13
 wirecmd lsp hover --file ./main.go --line 21 --column 13
 wirecmd lsp signature-help --file ./main.go --line 21 --column 13
 wirecmd lsp document-symbols --file ./main.go
+wirecmd lsp diagnostics --file ./main.go
 wirecmd lsp workspace-symbols --query 'Wirecmd'
 wirecmd lsp status --file ./main.go
 ```
@@ -120,7 +121,7 @@ wirecmd lsp status --file ./main.go
 Available operations are `definition`, `declaration`, `type-definition`,
 `implementation`, and `references`; references exclude declarations unless
 `--include-declaration` is supplied. Read-only inspection also provides
-`hover`, `signature-help`, `document-symbols`, and `workspace-symbols`. Hover preserves ordered
+`hover`, `signature-help`, `document-symbols`, `diagnostics`, and `workspace-symbols`. Hover preserves ordered
 plaintext, Markdown, and code blocks. Signature help preserves provider-attributed
 callable labels, active states, optional plaintext/Markdown documentation, and
 parameter labels resolved from validated UTF-16 offsets. Document symbols preserve nested
