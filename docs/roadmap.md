@@ -1,6 +1,6 @@
 # Current Roadmap
 
-Status: authoritative current-state handoff after v0.5.0; later items remain a
+Status: authoritative current-state handoff after v0.6.0; later items remain a
 decision queue
 
 ## Purpose
@@ -24,7 +24,7 @@ documents and non-authoritative working material.
 
 ## Current baseline
 
-Wirecmd v0.5.0 is the current stable release. Wirecmd is a shell-native
+Wirecmd v0.6.0 is the current stable release. Wirecmd is a shell-native
 capability client and local daemon. MCP is its first upstream adapter rather
 than the harness-facing abstraction. The baseline surface includes:
 
@@ -78,7 +78,7 @@ project-root, and global-root values, and LSP definitions may pass one strict
 JSON initialization value with expansion limited to its string values. The
 complete contract is in the [context templates plan](plans/context-templates-plan.md).
 
-## Implemented since v0.5.0
+## Implemented v0.6.0 milestone
 
 Document pull diagnostics uses the advertised LSP capability and existing
 initialization options. The [LSP plan](plans/lsp-plan.md) defines synchronization,

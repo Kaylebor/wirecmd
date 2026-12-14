@@ -7,10 +7,13 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 
 - Added `wirecmd lsp diagnostics --file PATH` for servers that advertise
-  document pull diagnostics.
+  document pull diagnostics. Server-specific opt-ins use existing
+  initialization options.
 
 ### Changed
 
@@ -19,8 +22,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reworked the README to explain harness-independent MCP and LSP access,
   on-demand discovery, shell composition, retained sessions, provider scope,
   and credential management, with practical examples.
-- Added a roadmap candidate and proposal note for running configured commands
-  with credentials supplied by Wirecmd.
+- Incremented the private daemon protocol to 16. Restart any running Wirecmd
+  daemon after upgrading.
 
 ## [0.5.0] - 2026-09-17
 
@@ -129,7 +132,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hover, document symbols, and workspace symbols.
 - Terminal-aware pretty output alongside deterministic compact JSON.
 
-[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Kaylebor/wirecmd/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Kaylebor/wirecmd/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Kaylebor/wirecmd/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Kaylebor/wirecmd/compare/v0.3.0...v0.3.1
