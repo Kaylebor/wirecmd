@@ -3,9 +3,9 @@
 ## What Wirecmd is
 
 Wirecmd is a shell-native, configuration-driven capability runtime and local
-lifecycle broker. It gives shell-capable agents a stable way to discover,
-inspect, invoke, and compose capabilities without requiring native protocol
-support or eager tool injection from their harness.
+lifecycle broker. Configure providers once in Wirecmd and reuse them from any
+shell-capable agent. The shell interface works without native protocol support
+or tool registration in the agent harness.
 
 The immediate caller is usually an agent. A technical human commonly configures
 or supervises it, but a properly instructed agent may configure it too. Humans,
@@ -79,7 +79,8 @@ the third instead of inferring server-specific policy.
 
 ## Durable invariants
 
-- Preserve lazy, agent-directed discovery and ordinary shell composition.
+- Let agents discover providers and inspect selected tools and schemas on demand.
+  Keep calls composable with ordinary shell commands and scripts.
 - Keep a lossless structured invocation path even when ergonomic projections
   exist.
 - Keep stdout machine-composable. Diagnostics belong on stderr, and secrets,
