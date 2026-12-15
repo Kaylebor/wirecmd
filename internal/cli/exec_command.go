@@ -80,8 +80,20 @@ func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer)
 	if file, ok := run.input.(*os.File); !ok || !outputFileIsTerminal(file) {
 		cmd.Stdin = run.input
 	}
-	stdout := newRedactor(run.secrets, out)
-	stderr := newRedactor(run.secrets, errOut)
+	outputCtx, cancelOutput := context.WithCancel(ctx)
+	defer cancelOutput()
+	outPipe, restoreOut, err := commandPipeOutput(outputCtx, out)
+	if err != nil {
+		return exitTransport
+	}
+	defer restoreOut()
+	errPipe, restoreErr, err := commandPipeOutput(outputCtx, errOut)
+	if err != nil {
+		return exitTransport
+	}
+	defer restoreErr()
+	stdout := newRedactor(run.secrets, outPipe)
+	stderr := newRedactor(run.secrets, errPipe)
 	writeFailed := make(chan struct{})
 	restorePipeSignal := handleCommandPipeSignal()
 	defer restorePipeSignal()
@@ -90,7 +102,7 @@ func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer)
 		stderrMu = stdoutMu
 	}
 	var failure sync.Once
-	onFailure := func() { failure.Do(func() { close(writeFailed) }) }
+	onFailure := func() { failure.Do(func() { cancelOutput(); close(writeFailed) }) }
 	cmd.Stdout = commandOutput{stdout, onFailure, stdoutMu}
 	cmd.Stderr = commandOutput{stderr, onFailure, stderrMu}
 	cmd.WaitDelay = 2 * time.Second
@@ -114,7 +126,7 @@ func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer)
 		case <-done:
 		}
 	}()
-	err := cmd.Wait()
+	err = cmd.Wait()
 	close(done)
 	<-stopped
 	if ctx.Err() != nil {
@@ -125,7 +137,11 @@ func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer)
 		return exitTransport
 	default:
 	}
-	if flushErr := errors.Join(flushCommandOutput(stdout), flushCommandOutput(stderr)); flushErr != nil {
+	flushErr := errors.Join(flushCommandOutput(stdout), flushCommandOutput(stderr))
+	if ctx.Err() != nil {
+		return 130
+	}
+	if flushErr != nil {
 		return exitTransport
 	}
 	var exit *exec.ExitError

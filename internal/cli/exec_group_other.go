@@ -2,7 +2,11 @@
 
 package cli
 
-import "os/exec"
+import (
+	"context"
+	"io"
+	"os/exec"
+)
 
 func configureCommandGroup(*exec.Cmd) {}
 
@@ -13,3 +17,7 @@ func killCommandGroup(cmd *exec.Cmd) {
 func commandExitCode(exit *exec.ExitError) int { return exit.ExitCode() }
 
 func handleCommandPipeSignal() func() { return func() {} }
+
+func commandPipeOutput(_ context.Context, writer io.Writer) (io.Writer, func(), error) {
+	return writer, func() {}, nil
+}
