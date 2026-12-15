@@ -87,8 +87,9 @@ provider outcomes, and the report contract.
 ## Implemented since v0.6.0
 
 Configured commands now support one-shot local execution with environment
-secret injection. Brokered execution and additional delivery mechanisms remain
-research topics in the [configured command note](notes/exec-secrets-proposal.md).
+secret injection. Brokered execution, per-command execution defaults, and
+additional delivery mechanisms remain research topics in the
+[configured command note](notes/exec-secrets-proposal.md).
 
 ## Decision queue
 

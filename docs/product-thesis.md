@@ -122,9 +122,10 @@ result contract. Diagnostics and interaction guidance remain on stderr.
 
 ### Honest lifecycle brokering
 
-Normal operation is daemon-backed so processes, connections, authentication
-flows, and protocol state can be retained. The daemon is an internal lifecycle
-facility, not the agent-facing protocol or a general service manager.
+MCP and LSP use the daemon by default to retain processes, connections,
+authentication flows, and protocol state. The daemon provides lifecycle
+management behind the shell interface. Configured `exec` runs locally under
+the invoking account and streams child input and output for a single call.
 
 Equivalent invocations preserve their public contract in direct and
 daemon-backed modes except where genuine continuity changes semantics. Wirecmd
