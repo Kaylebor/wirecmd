@@ -7,10 +7,13 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
 ### Added
 
 - Added local `wirecmd exec NAME` for fixed commands with configured
-  environment values and selected secret injection.
+  environment values and selected secret injection. The command runs under
+  the invoking account and streams child output with configured secrets masked.
 
 ## [0.6.0] - 2026-12-14
 
@@ -137,7 +140,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hover, document symbols, and workspace symbols.
 - Terminal-aware pretty output alongside deterministic compact JSON.
 
-[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Kaylebor/wirecmd/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Kaylebor/wirecmd/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Kaylebor/wirecmd/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Kaylebor/wirecmd/compare/v0.3.1...v0.4.0
