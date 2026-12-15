@@ -52,6 +52,9 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	presentation := presentationFor(opts, out)
 	result, appErr := run(ctx, opts, positionals, parseErr, in, errOut)
+	if runner, ok := result.(configuredCommand); ok {
+		return runner.execute(ctx, out, errOut)
+	}
 	if runner, ok := result.(foregroundDaemon); ok {
 		return runner.run(ctx, out, errOut, presentation)
 	}
@@ -165,6 +168,15 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	// connect to the daemon, or initialize any upstream capability.
 	if len(positionals) == 0 && !opts.jsonSet && !opts.stdin && !opts.direct && len(opts.configs) == 0 {
 		return helpText(globalHelpText()), nil
+	}
+	if len(positionals) > 0 && positionals[0] == "exec" && !opts.jsonSet && !opts.stdin {
+		if len(positionals) == 1 || (len(positionals) == 2 && (positionals[1] == "--help" || positionals[1] == "-h")) {
+			return helpText(execHelp), nil
+		}
+		if len(positionals) != 2 || opts.help || positionals[1] == "" || strings.HasPrefix(positionals[1], "-") {
+			return nil, invocationError("exec_usage", "exec requires one configured command name", "run wirecmd --help exec")
+		}
+		return prepareConfiguredCommand(ctx, opts, positionals[1], in)
 	}
 	if opts.help {
 		if len(positionals) == 1 && positionals[0] == "mcp" {
@@ -2452,13 +2464,13 @@ func (r *redactor) FlushTo(writer io.Writer) {
 func (r *redactor) consume(final bool) (string, string) {
 	var output strings.Builder
 	for index := 0; index < len(r.pending); {
+		if !final && r.startsIncompleteSecret(index) {
+			return output.String(), r.pending[index:]
+		}
 		if secret := r.matchAt(index); secret != "" {
 			output.WriteString("[REDACTED]")
 			index += len(secret)
 			continue
-		}
-		if !final && r.startsIncompleteSecret(index) {
-			return output.String(), r.pending[index:]
 		}
 		output.WriteString(r.pending[index : index+1])
 		index++

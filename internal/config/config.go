@@ -159,6 +159,7 @@ type Source struct {
 	Secrets *SecretsSource
 	Servers []ServerSource
 	LSPs    []LSPSource
+	Execs   []ExecSource
 	Provenance
 }
 
@@ -280,6 +281,7 @@ type Config struct {
 	Secrets Secrets
 	Servers []Server
 	LSPs    []LSP
+	Execs   []Exec
 }
 
 // Secrets is the complete secret-provider configuration consumed by secret
@@ -419,6 +421,7 @@ func Compose(sources ...*Source) (*Config, error) {
 	config := &Config{GitRoot: GitRoot{Enabled: true}}
 	serverIndex := make(map[string]int)
 	lspIndex := make(map[string]int)
+	execIndex := make(map[string]int)
 
 	for _, source := range sources {
 		if source.Root != nil {
@@ -473,6 +476,18 @@ func Compose(sources ...*Source) (*Config, error) {
 				}
 				composeHTTP(server.HTTP, partial.HTTP)
 			}
+		}
+
+		for _, partial := range source.Execs {
+			index, exists := execIndex[partial.Name]
+			if !exists {
+				index = len(config.Execs)
+				execIndex[partial.Name] = index
+				config.Execs = append(config.Execs, Exec{Name: partial.Name})
+			}
+			profile := &config.Execs[index]
+			profile.Provenance = partial.Provenance
+			composeStdio(&profile.Stdio, &partial.Stdio)
 		}
 
 		for _, partial := range source.LSPs {
@@ -623,8 +638,8 @@ func validate(config *Config) error {
 	if config.Root != nil && config.Root.Path == "" {
 		return validationError(config.Root.Provenance, config.Root.Provenance.Path, "path must not be empty")
 	}
-	if len(config.Servers) == 0 && len(config.LSPs) == 0 {
-		return fmt.Errorf("configuration: expected at least one server")
+	if len(config.Servers) == 0 && len(config.LSPs) == 0 && len(config.Execs) == 0 {
+		return fmt.Errorf("configuration: expected at least one server or exec profile")
 	}
 	if config.Secrets.Age != nil {
 		for _, identity := range config.Secrets.Age.Identities {
@@ -683,6 +698,15 @@ func validate(config *Config) error {
 			if server.Stdio.Command.Text == "" {
 				return validationError(server.Stdio.Provenance, path+".stdio", "executable is required")
 			}
+		}
+	}
+	for _, profile := range config.Execs {
+		if profile.Stdio.Command.Text == "" {
+			origin := profile.Stdio.CommandProvenance
+			if origin == (Provenance{}) {
+				origin = profile.Provenance
+			}
+			return validationError(origin, profile.Path+".command", "executable is required")
 		}
 	}
 	for _, lsp := range config.LSPs {
@@ -872,6 +896,7 @@ func parseDocument(file string, doc *document.Document) (*Source, error) {
 	source := &Source{Provenance: provenance(file, "wirecmd")}
 	seenServers := make(map[string]struct{}, len(root.Children))
 	seenLSPs := make(map[string]struct{}, len(root.Children))
+	seenExecs := make(map[string]struct{})
 	for _, child := range root.Children {
 		switch nodeName(child) {
 		case "root":
@@ -921,6 +946,16 @@ func parseDocument(file string, doc *document.Document) (*Source, error) {
 			}
 			seenLSPs[lsp.Name] = struct{}{}
 			source.LSPs = append(source.LSPs, lsp)
+		case "exec":
+			profile, err := parseExec(file, child)
+			if err != nil {
+				return nil, err
+			}
+			if _, exists := seenExecs[profile.Name]; exists {
+				return nil, fmt.Errorf("%s: duplicate exec", profile.Path)
+			}
+			seenExecs[profile.Name] = struct{}{}
+			source.Execs = append(source.Execs, profile)
 		default:
 			return nil, fmt.Errorf("wirecmd: unknown child node %q", nodeName(child))
 		}
@@ -1398,30 +1433,52 @@ func parseStdio(file string, node *document.Node, serverPath string) (StdioSourc
 		stdio.CommandProvenance = provenance(file, path)
 	}
 
-	seenEnv := make(map[string]struct{}, len(node.Children))
-	for _, child := range node.Children {
+	if err := parseCommandChildren(file, node.Children, &stdio, false); err != nil {
+		return StdioSource{}, err
+	}
+	return stdio, nil
+}
+
+func parseCommandChildren(file string, children []*document.Node, stdio *StdioSource, execProfile bool) error {
+	path := stdio.Path
+	seenEnv := make(map[string]struct{}, len(children))
+	for _, child := range children {
 		switch nodeName(child) {
-		case "arg":
-			arg, err := parseSingleValue(file, child, fmt.Sprintf("%s.arg[%d]", path, len(stdio.Args)))
+		case "command":
+			if !execProfile {
+				return fmt.Errorf("%s: unknown child node %q", path, nodeName(child))
+			}
+			commandPath := path + ".command"
+			if stdio.Command != nil {
+				return fmt.Errorf("%s: duplicate command", commandPath)
+			}
+			command, err := parseSingleProviderValue(file, child, commandPath, false)
 			if err != nil {
-				return StdioSource{}, err
+				return err
+			}
+			stdio.Command = &command
+			stdio.CommandProvenance = command.Provenance
+		case "arg":
+			arg, err := parseSingleProviderValue(file, child, fmt.Sprintf("%s.arg[%d]", path, len(stdio.Args)), !execProfile)
+			if err != nil {
+				return err
 			}
 			stdio.Args = append(stdio.Args, arg)
 		case "env":
 			env, err := parseEnvironment(file, child, path)
 			if err != nil {
-				return StdioSource{}, err
+				return err
 			}
 			if _, exists := seenEnv[env.Name]; exists {
-				return StdioSource{}, fmt.Errorf("%s: duplicate environment name", env.Path)
+				return fmt.Errorf("%s: duplicate environment name", env.Path)
 			}
 			seenEnv[env.Name] = struct{}{}
 			stdio.Env = append(stdio.Env, env)
 		default:
-			return StdioSource{}, fmt.Errorf("%s: unknown child node %q", path, nodeName(child))
+			return fmt.Errorf("%s: unknown child node %q", path, nodeName(child))
 		}
 	}
-	return stdio, nil
+	return nil
 }
 
 func parseSingleValue(file string, node *document.Node, path string) (Value, error) {

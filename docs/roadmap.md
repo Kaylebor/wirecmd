@@ -84,23 +84,22 @@ Document pull diagnostics uses the advertised LSP capability and existing
 initialization options. The [LSP plan](plans/lsp-plan.md) defines synchronization,
 provider outcomes, and the report contract.
 
+## Implemented since v0.6.0
+
+Configured commands now support one-shot local execution with environment
+secret injection. Brokered execution, per-command execution defaults, and
+additional delivery mechanisms remain research topics in the
+[configured command note](notes/exec-secrets-proposal.md).
+
 ## Decision queue
 
-### 1. Candidate configured command execution
-
-Explore running named, configured commands through Wirecmd so callers can use
-credential-dependent tools without handling the credential directly. Start by
-deciding the smallest useful invocation and credential-delivery contract. The
-[configured command execution proposal](notes/exec-secrets-proposal.md) sketches
-options for discussion.
-
-### 2. Later LSP edit operations
+### 1. Later LSP edit operations
 
 Rename, code actions, and other edit-oriented operations need a separate
 decision about preview, conflicts, filesystem writes, and the shell contract
 for edits returned by the server.
 
-### 3. Candidate additional MCP primitives
+### 2. Candidate additional MCP primitives
 
 Evaluate prompts, subscriptions, Tasks, sampling, and richer elicitation by
 concrete shell/agent value. Do not pursue protocol breadth or competitor parity
@@ -108,7 +107,7 @@ as goals by themselves. Prefer official SDK APIs and preserve the existing
 semantic boundary; bring any confirmed SDK gap back for deliberation before a
 shim or dependency change.
 
-### 4. Candidate MCP-server frontend
+### 3. Candidate MCP-server frontend
 
 One future exploration is exposing Wirecmd's normalized daemon capabilities as
 a latest-revision MCP server. Before accepting that slice, deliberate whether

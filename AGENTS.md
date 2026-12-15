@@ -86,9 +86,9 @@ the third instead of inferring server-specific policy.
 - Keep stdout machine-composable. Diagnostics belong on stderr, and secrets,
   tokens, credentials, and unredacted secret-bearing URLs must never appear in
   output, logs, fingerprints, IPC metadata, or errors.
-- Normal operation is daemon-backed and fails clearly when the daemon is
-  unavailable. `--direct` is an explicit one-shot and diagnostic path; never
-  fall back to it silently.
+- MCP and LSP use the daemon by default and fail clearly when it is
+  unavailable. One-shot execution in those families requires `--direct`.
+  Configured `exec` runs locally under the invoking account.
 - Direct and daemon-backed execution must preserve the same observable contract
   except where real continuity changes operation semantics.
 - Do not claim retained continuity after replacement, restart, or identity

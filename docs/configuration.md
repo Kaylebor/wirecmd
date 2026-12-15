@@ -405,3 +405,30 @@ For the underlying decisions and security boundaries, see the
 [discovery](plans/discovery-plan.md), [HTTP values](plans/http-values-plan.md),
 [OAuth](plans/oauth-plan.md), [age secrets](plans/age-secrets-plan.md), [SSE](plans/sse-plan.md),
 and [LSP](plans/lsp-plan.md) milestones.
+
+
+## Configured commands
+
+Use `wirecmd exec NAME` to run a fixed command under the invoking account.
+Profiles use the normal configuration discovery, trust, and layering rules.
+
+```kdl
+wirecmd {
+    exec "api-status" {
+        command "/path/to/status-client"
+        arg "--status"
+        env API_TOKEN=(secret)"age://API_TOKEN"
+    }
+}
+```
+
+The child starts in the caller's canonical working directory. Command, arguments,
+and environment values accept context templates. Environment values also accept
+`env://` and `age://` secret references, resolved only for the selected profile
+using workspace lookup rules. The child inherits the caller's environment with
+configured overrides.
+
+Pipe or redirect stdin to supply input. Wirecmd streams stdout and stderr and
+returns the child's exit status after normal completion. It masks configured
+secret values and their recognized URL-encoded forms in both output streams.
+This can change output bytes. Treat profiles and their executables as trusted.

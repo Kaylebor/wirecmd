@@ -7,6 +7,11 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Added local `wirecmd exec NAME` for fixed commands with configured
+  environment values and selected secret injection.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

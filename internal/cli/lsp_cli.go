@@ -404,7 +404,7 @@ func lspOperationHelpText(operation string) string {
 		return "Inspect configured LSP providers without starting them.\n\nUsage:\n  wirecmd [client flags] lsp status [--file PATH]\n"
 	}
 	if operation == lspDiagnostics {
-		return "Pull diagnostics for an on-disk file through matching providers that advertise support.\n\nUsage:\n  wirecmd [client flags] lsp diagnostics --file PATH\n\nPATH resolves from the caller CWD. Use initialization-options for server-specific opt-ins.\n"
+		return "Pull diagnostics for an on-disk file through matching providers that advertise support.\n\nUsage:\n  wirecmd [client flags] lsp diagnostics --file PATH\n\nPATH resolves from the caller CWD. Set server-specific opt-ins in\ninitialization-options. A successful empty report returns diagnostics: [].\n"
 	}
 	if operation == lspDocumentSymbols {
 		return "Inspect document symbols through every matching capable provider.\n\nUsage:\n  wirecmd [client flags] lsp document-symbols --file PATH\n\nPATH resolves from the caller CWD.\n"

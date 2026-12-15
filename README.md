@@ -52,7 +52,7 @@ explicitly; Wirecmd does not install servers or infer their semantics.
   age-backed secret stores; and
 - a foreground local daemon that retains upstream sessions between commands.
 
-Normal commands use the daemon and fail clearly when it is unavailable.
+Normal MCP and LSP calls use the daemon and fail clearly when it is unavailable.
 `--direct` is the explicit one-shot path for testing and diagnosis; Wirecmd
 never falls back to it silently.
 
@@ -152,6 +152,11 @@ wirecmd lsp definition --file main.go --line 12 --column 5
 The file and position are illustrative and must exist in the selected project.
 Wirecmd is not an editor, agent harness, or sandbox; the execution environment
 still controls shell access and permissions.
+
+## Configured commands
+
+Run a named local command with `wirecmd exec NAME`. A profile can supply
+credentials in the child environment. Start with `wirecmd --help exec`. See the [configuration reference](docs/configuration.md#configured-commands).
 
 ## Configuration
 
@@ -260,7 +265,8 @@ Administrative and LSP help is offline. MCP server and focused tool help uses
 live upstream metadata, so it requires the daemon or an explicit `--direct`
 invocation.
 
-Terminal output is designed for reading; piped output is compact JSON. Agents
+Structured results default to compact JSON when piped. Configured commands
+stream child output with configured secrets masked. Agents
 using a PTY can request deterministic machine presentation with
 `--format json --color never`. Diagnostics go to stderr, and structured errors
 include a recovery action when one is available.
@@ -277,6 +283,9 @@ The completion reads local configuration only and never starts a server,
 contacts the daemon, resolves secrets, or opens OAuth.
 
 ## Learn more
+
+Agents can use the [bundled Wirecmd skill](skills/wirecmd/SKILL.md) for
+command discovery and examples. The skill is available from the source checkout.
 
 - [Documentation index](docs/README.md): reading paths for users, contributors,
   and maintainers.

@@ -1,8 +1,8 @@
 # Configured command execution proposal
 
-Status: non-authoritative proposal; not an accepted milestone. Recorded as a
-candidate in the [roadmap](../roadmap.md) decision queue. Nothing here changes
-an accepted contract.
+Status: non-authoritative research note. The initial local command contract
+is documented in the [configuration reference](../configuration.md#configured-commands).
+The options below record the original design discussion.
 
 ## Purpose
 
@@ -147,6 +147,16 @@ qualify that behavior for any setup described as requiring per-use approval.
 6. Stdin delivery: one secret per profile, or a declared binding.
 7. Naming: `exec` collides with shell vocabulary. `run` or `invoke` may fit
    better.
+
+## Future research: execution across a socket boundary
+
+Explore whether a caller and daemon could use different filesystem views or
+run on different hosts. One example is a container connecting through a
+mounted Unix socket to a daemon that can access a host-side database socket,
+configuration directory, or hardware-backed identity. Research what access
+to the socket authorizes and how caller paths and project context map into
+the daemon's environment. Keep this outside the initial command execution
+slice.
 
 ## Qualification sketch
 
