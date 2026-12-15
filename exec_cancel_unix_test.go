@@ -13,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Kaylebor/wirecmd/internal/cli"
+	"golang.org/x/sys/unix"
 )
 
 func TestExecCancellationWithUnreadOutput(t *testing.T) {
@@ -47,7 +50,6 @@ func TestExecCancellationWithUnreadOutput(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			writer.Close()
 			done := make(chan error, 1)
 			go func() { done <- cmd.Wait() }()
 			var pid int
@@ -66,6 +68,10 @@ func TestExecCancellationWithUnreadOutput(t *testing.T) {
 			}
 			if pid == 0 {
 				t.Fatal("configured child did not start")
+			}
+			flags, err := unix.FcntlInt(writer.Fd(), unix.F_GETFL, 0)
+			if err != nil || flags&unix.O_NONBLOCK != 0 {
+				t.Fatalf("parent pipe flags changed: flags=%#x err=%v", flags, err)
 			}
 			// The child floods the pipe while the reader stays open and idle.
 			time.Sleep(200 * time.Millisecond)
@@ -92,4 +98,11 @@ func TestExecCancellationProcess(t *testing.T) {
 	if os.Getenv("WIRECMD_EXEC_CANCEL_HELPER") == "1" {
 		os.Exit(runMain([]string{"--config", os.Args[len(os.Args)-1], "exec", "flood"}))
 	}
+}
+
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == cli.ExecOutputHelperArgument {
+		os.Exit(runMain(os.Args[1:]))
+	}
+	os.Exit(m.Run())
 }

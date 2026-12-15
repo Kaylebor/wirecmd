@@ -26,6 +26,17 @@ and stderr with configured secrets masked and returns the child's exit status
 on normal completion.
 `
 
+// ExecOutputHelperArgument selects the private redacted-output relay.
+const ExecOutputHelperArgument = "--wirecmd-exec-output-helper"
+
+// RelayExecOutput copies previously redacted bytes to an inherited stream.
+func RelayExecOutput(in *os.File, out *os.File) int {
+	if _, err := io.Copy(out, in); err != nil {
+		return exitTransport
+	}
+	return exitOK
+}
+
 type configuredCommand struct {
 	command *exec.Cmd
 	secrets []string
@@ -76,33 +87,37 @@ func prepareConfiguredCommand(ctx context.Context, opts options, name string, in
 }
 
 func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer) int {
+	if ctx.Err() != nil {
+		return 130
+	}
 	cmd := run.command
 	if file, ok := run.input.(*os.File); !ok || !outputFileIsTerminal(file) {
 		cmd.Stdin = run.input
 	}
 	outputCtx, cancelOutput := context.WithCancel(ctx)
 	defer cancelOutput()
-	outPipe, restoreOut, err := commandPipeOutput(outputCtx, out)
+	writeFailed := make(chan struct{})
+	var failure sync.Once
+	onFailure := func() { failure.Do(func() { cancelOutput(); close(writeFailed) }) }
+
+	outPipe, finishOut, err := commandPipeOutput(outputCtx, out, onFailure)
 	if err != nil {
 		return exitTransport
 	}
-	defer restoreOut()
-	errPipe, restoreErr, err := commandPipeOutput(outputCtx, errOut)
+	defer func() { cancelOutput(); _ = finishOut() }()
+	errPipe, finishErr, err := commandPipeOutput(outputCtx, errOut, onFailure)
 	if err != nil {
 		return exitTransport
 	}
-	defer restoreErr()
+	defer func() { cancelOutput(); _ = finishErr() }()
 	stdout := newRedactor(run.secrets, outPipe)
 	stderr := newRedactor(run.secrets, errPipe)
-	writeFailed := make(chan struct{})
 	restorePipeSignal := handleCommandPipeSignal()
 	defer restorePipeSignal()
 	stdoutMu, stderrMu := &sync.Mutex{}, &sync.Mutex{}
 	if t := reflect.TypeOf(out); t != nil && t == reflect.TypeOf(errOut) && t.Comparable() && out == errOut {
 		stderrMu = stdoutMu
 	}
-	var failure sync.Once
-	onFailure := func() { failure.Do(func() { cancelOutput(); close(writeFailed) }) }
 	cmd.Stdout = commandOutput{stdout, onFailure, stdoutMu}
 	cmd.Stderr = commandOutput{stderr, onFailure, stderrMu}
 	cmd.WaitDelay = 2 * time.Second
@@ -138,10 +153,15 @@ func (run configuredCommand) execute(ctx context.Context, out, errOut io.Writer)
 	default:
 	}
 	flushErr := errors.Join(flushCommandOutput(stdout), flushCommandOutput(stderr))
+	if flushErr != nil {
+		cancelOutput()
+	}
+	relayErr := errors.Join(finishOut(), finishErr())
+	finishOut, finishErr = func() error { return nil }, func() error { return nil }
 	if ctx.Err() != nil {
 		return 130
 	}
-	if flushErr != nil {
+	if flushErr != nil || relayErr != nil {
 		return exitTransport
 	}
 	var exit *exec.ExitError

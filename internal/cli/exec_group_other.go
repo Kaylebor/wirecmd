@@ -18,6 +18,6 @@ func commandExitCode(exit *exec.ExitError) int { return exit.ExitCode() }
 
 func handleCommandPipeSignal() func() { return func() {} }
 
-func commandPipeOutput(_ context.Context, writer io.Writer) (io.Writer, func(), error) {
-	return writer, func() {}, nil
+func commandPipeOutput(_ context.Context, writer io.Writer, failed func()) (io.Writer, func() error, error) {
+	return writer, func() error { return nil }, nil
 }
