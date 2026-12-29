@@ -27,3 +27,19 @@ func TestVersionNormalizesOnlyUnversionedBuilds(t *testing.T) {
 		})
 	}
 }
+
+func TestDocumentationRef(t *testing.T) {
+	for _, test := range []struct {
+		info *debug.BuildInfo
+		want string
+	}{
+		{nil, "main"},
+		{&debug.BuildInfo{Main: debug.Module{Version: "v0.7.0"}}, "v0.7.0"},
+		{&debug.BuildInfo{Main: debug.Module{Version: "v0.0.0-20260826120000-0123456789ab"}}, "0123456789ab"},
+		{&debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "abc123"}}}, "abc123"},
+	} {
+		if got := documentationRef(test.info, test.info != nil); got != test.want {
+			t.Errorf("documentationRef() = %q, want %q", got, test.want)
+		}
+	}
+}

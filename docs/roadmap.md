@@ -91,6 +91,21 @@ secret injection. Brokered execution, per-command execution defaults, and
 additional delivery mechanisms remain research topics in the
 [configured command note](notes/exec-secrets-proposal.md).
 
+## Managed capability discovery
+
+The current initiative is configuration-aware agent skills, proactive tool
+inventories and associated provider skill management. The six slices,
+[capability descriptions](plans/capability-descriptions-plan.md),
+[managed skill generation](plans/managed-skill-generation-plan.md),
+[observed MCP tool inventories](plans/observed-inventories-plan.md),
+[associated provider skills](plans/associated-skills-plan.md),
+[command-based skill acquisition](plans/command-skill-acquisition-plan.md), and
+[automatic synchronization](plans/automatic-managed-skills-plan.md) are
+implemented locally. The
+[managed skills proposal](notes/managed-skills-proposal.md) records the
+incremental delivery direction and decisions still needing qualification.
+The README and public positioning review is incorporated in the local changes.
+
 ## Decision queue
 
 ### 1. Later LSP edit operations

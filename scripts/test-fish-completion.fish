@@ -49,6 +49,26 @@ require auth
 require mcp
 require exec
 reject daemon # --config is forbidden for daemon administration
+reject skill
+
+candidates 'wirecmd '
+require skill
+candidates 'wirecmd skill '
+require install
+require regenerate
+require status
+require refresh
+require forget
+require sync
+require remove
+candidates 'wirecmd skill install '
+require global
+require project
+candidates "$prefix skill "
+empty
+candidates 'wirecmd --direct skill '
+require refresh
+reject install
 
 candidates "$prefix mcp "
 require alpha

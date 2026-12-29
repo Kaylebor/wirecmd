@@ -2236,7 +2236,7 @@ func isTestNativeCommand(args []string, index int) bool {
 		}
 	}
 	if index+1 >= len(args) {
-		return args[index] == "lsp"
+		return args[index] == "lsp" || args[index] == "skill"
 	}
 	switch args[index] {
 	case "daemon":
@@ -2247,6 +2247,8 @@ func isTestNativeCommand(args []string, index int) bool {
 		return isAuthAdminCommand(args[index+1])
 	case "lsp":
 		return isLSPNavigation(args[index+1]) || isLSPInspection(args[index+1]) || args[index+1] == lspStatus
+	case "skill":
+		return true
 	default:
 		return false
 	}

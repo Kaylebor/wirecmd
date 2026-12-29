@@ -401,6 +401,7 @@ Commands:
   daemon   run, inspect, or reload the local daemon
   config   manage workspace configuration trust
   auth     manage OAuth credentials for configured HTTP servers
+  skill    manage generated and associated capability skills
 
 Run wirecmd --help COMMAND for command-specific help.
 
@@ -461,7 +462,7 @@ Focused help:
 Client flags must precede mcp. Tool arguments follow TOOL. Use --json or
 --stdin for an exact argument object, and -- JSON_OBJECT after projected tool
 arguments for a lossless raw overlay. A configured server may have any name,
-including daemon, config, auth, or lsp. Use mcp -- --help or mcp -- -h for
+including daemon, config, auth, lsp, or skill. Use mcp -- --help or mcp -- -h for
 those two literal aliases. The distinct prefix form --help mcp -- targets a
 literal -- alias.
 `

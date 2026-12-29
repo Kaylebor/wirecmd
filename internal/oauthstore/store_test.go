@@ -116,6 +116,23 @@ func TestSaveLoadDeleteEncryptedRecord(t *testing.T) {
 	}
 }
 
+func TestDeleteWithGeneration(t *testing.T) {
+	store, _, _ := newTestStore(t)
+	identity := []byte("observation-credential")
+	record, err := store.Save(identity, Record{Payload: []byte(`{"fixture":true}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, generation, err := store.DeleteWithGeneration(identity)
+	if err != nil || !found || generation != record.Generation {
+		t.Fatal("deletion did not identify the removed generation")
+	}
+	found, generation, err = store.DeleteWithGeneration(identity)
+	if err != nil || found || generation != "" {
+		t.Fatal("absent credential returned a generation")
+	}
+}
+
 func TestStorePreservesGenerationAndSeparatesOpaqueIdentities(t *testing.T) {
 	store, _, stateDir := newTestStore(t)
 	first, err := store.Save([]byte("first secret identity"), Record{Payload: []byte(`{"one":1}`)})

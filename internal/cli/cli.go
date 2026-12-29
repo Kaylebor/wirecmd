@@ -25,6 +25,7 @@ import (
 	"github.com/Kaylebor/wirecmd/internal/buildinfo"
 	"github.com/Kaylebor/wirecmd/internal/config"
 	"github.com/Kaylebor/wirecmd/internal/oauthstore"
+	"github.com/Kaylebor/wirecmd/internal/observations"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	uritemplate "github.com/yosida95/uritemplate/v3"
@@ -94,6 +95,7 @@ type options struct {
 	legacyHelpSeparator bool
 	mcpServerEscaped    bool
 	completionServers   bool
+	observationScope    string
 }
 
 type stringList []string
@@ -168,6 +170,9 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	// connect to the daemon, or initialize any upstream capability.
 	if len(positionals) == 0 && !opts.jsonSet && !opts.stdin && !opts.direct && len(opts.configs) == 0 {
 		return helpText(globalHelpText()), nil
+	}
+	if len(positionals) > 0 && positionals[0] == "skill" {
+		return runSkillAdmin(ctx, opts, positionals, in, errOut)
 	}
 	if len(positionals) > 0 && positionals[0] == "exec" && !opts.jsonSet && !opts.stdin {
 		if len(positionals) == 1 || (len(positionals) == 2 && (positionals[1] == "--help" || positionals[1] == "-h")) {
@@ -251,12 +256,16 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	if contextErr != nil {
 		return nil, contextErr
 	}
+	return runMCP(ctx, opts, req, authAdmin, isAuthAdmin, sourceContext, in, errOut)
+}
+
+func runMCP(ctx context.Context, opts options, req request, authAdmin authAdmin, isAuthAdmin bool, sourceContext configContext, in io.Reader, errOut io.Writer) (result any, appErr *appError) {
 	// The daemon handshake precedes configuration parsing and secret lookup.
 	// Besides failing clearly when it is unavailable, this makes normal-mode
 	// configuration evaluation conditional on a compatible lifecycle broker.
 	var daemonClient *daemonClient
 	var daemonOpenErr *appError
-	if !opts.direct {
+	if !opts.direct && opts.observationScope == "" {
 		daemonClient, daemonOpenErr = openDaemonClient(ctx)
 		if daemonOpenErr != nil {
 			return nil, daemonOpenErr
@@ -272,7 +281,7 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	cfg := loaded.Config
 	if req.operation == listServers {
 		if !opts.direct {
-			result, appErr, _ := daemonRequestCallWithClient(daemonClient, daemonRequestFromConfig(req, cfg, sourceContext), errOut)
+			result, appErr, _ := daemonRequestCallWithClient(daemonClient, daemonRequestFromConfig(req, loaded, sourceContext), errOut)
 			return result, appErr
 		}
 		return serverList(cfg), nil
@@ -280,6 +289,27 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	server, ok := findServer(cfg, req.server)
 	if !ok {
 		return nil, configurationError("server_not_found", fmt.Sprintf("configured server %q was not found", req.server), "list configured servers and choose one by name")
+	}
+	configuredServer := server
+	var capture *catalogCapture
+	var checks []*observations.CheckTicket
+	var checkedEvidence observations.Evidence
+	if req.operation == listTools && !isAuthAdmin {
+		capture, appErr = beginCatalogCapture(sourceContext, loaded, server, opts.observationScope, errOut)
+		if appErr != nil {
+			return nil, appErr
+		}
+		defer func() { appErr = capture.finish(appErr, errOut) }()
+	} else if !isAuthAdmin {
+		checks = beginInventoryChecks(sourceContext, loaded, server, errOut)
+		defer func() { checkInventoryEvidence(checks, checkedEvidence, errOut) }()
+	}
+	if !opts.direct && daemonClient == nil {
+		daemonClient, daemonOpenErr = openDaemonClient(ctx)
+		if daemonOpenErr != nil {
+			return nil, daemonOpenErr
+		}
+		defer daemonClient.Close()
 	}
 	providerContext, contextErr := resolveInvocationContext(ctx, sourceContext, loaded)
 	if contextErr != nil {
@@ -289,10 +319,15 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 	if runtimeErr != nil {
 		return nil, runtimeErr
 	}
-	server, appErr := materializeServer(server, providerContext)
+	server, appErr = materializeServer(server, providerContext)
 	if appErr != nil {
 		return nil, appErr
 	}
+	execution := serverExecutionFingerprint(server, nil, runtimeContext.Root, cfg.Secrets)
+	if capture != nil {
+		capture.evidence.Execution = execution
+	}
+	checkedEvidence.Execution = execution
 	selectedValues := serverSecretValues(server)
 	secretStores, storesErr := selectedSecretStores(providerContext.CWD, providerContext.Configs, providerContext.Discovered, server.Scope, providerContext.GlobalRoot, selectedValues)
 	if storesErr != nil {
@@ -304,7 +339,7 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 		}
 		secrets := selectedSecretInputs(server, os.LookupEnv)
 		if !opts.direct {
-			daemonRequest := daemonRequestFromConfig(req, cfg, providerContext.configContext)
+			daemonRequest := daemonRequestFromConfig(req, loaded, providerContext.configContext)
 			daemonRequest.ProjectRoot = providerContext.ProjectRoot
 			daemonRequest.GlobalRoot = providerContext.GlobalRoot
 			daemonRequest.ProviderRoot = runtimeContext.Root
@@ -314,27 +349,50 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 			daemonRequest.Auth = authAdmin.command
 			daemonRequest.Interactive = isInteractiveTerminal(in, errOut) && os.Getenv("WIRECMD_NONINTERACTIVE") != "1"
 			daemonClient.event = browserEventHandler(errOut, daemonEventRedactor(server, secrets, errOut))
-			result, appErr, _ := daemonRequestCallWithClient(daemonClient, daemonRequest, errOut)
+			result, appErr, metadata := daemonRequestCallWithClient(daemonClient, daemonRequest, errOut)
+			if metadata != nil {
+				revokeObservationOAuth(metadata.RevokedOAuth, errOut)
+			}
+			if appErr == nil && authAdmin.command != "status" {
+				invalidateContextInventory(sourceContext, loaded, configuredServer, errOut)
+			}
 			return result, appErr
 		}
 		resolved, resolveErr := resolveSelectedSecrets(ctx, server.Scope, cfg.Secrets, secretStores, providerContext.Discovered && server.Scope == config.ScopeWorkspace, nil, selectedValues, os.LookupEnv)
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
-		return runDirectAuth(ctx, authAdmin, server, nil, runtimeContext.Root, resolved.lookup, in, errOut)
+		result, appErr := runDirectAuth(ctx, authAdmin, server, nil, runtimeContext.Root, resolved.lookup, in, errOut)
+		if appErr == nil && authAdmin.command != "status" {
+			invalidateContextInventory(sourceContext, loaded, configuredServer, errOut)
+		}
+		return result, appErr
 	}
 	if !opts.direct {
 		secrets := selectedSecretInputs(server, os.LookupEnv)
-		daemonRequest := daemonRequestFromConfig(req, cfg, providerContext.configContext)
+		daemonRequest := daemonRequestFromConfig(req, loaded, providerContext.configContext)
 		daemonRequest.ProjectRoot = providerContext.ProjectRoot
 		daemonRequest.GlobalRoot = providerContext.GlobalRoot
 		daemonRequest.ProviderRoot = runtimeContext.Root
 		daemonRequest.ScopeOwner = runtimeContext.Owner
 		daemonRequest.Execution = serverExecutionFingerprint(server, nil, runtimeContext.Root, cfg.Secrets)
+		daemonRequest.InventoryEvidence = capture != nil || len(checks) != 0
 		daemonRequest.SecretScopes = map[string]secretScopeInput{string(server.Scope): {EnvSecrets: secrets, SecretStores: secretStores}}
 		daemonRequest.Interactive = isInteractiveTerminal(in, errOut) && os.Getenv("WIRECMD_NONINTERACTIVE") != "1"
 		daemonClient.event = browserEventHandler(errOut, daemonEventRedactor(server, secrets, errOut))
-		result, appErr, _ := daemonRequestCallWithClient(daemonClient, daemonRequest, errOut)
+		result, appErr, metadata := daemonRequestCallWithClient(daemonClient, daemonRequest, errOut)
+		if metadata != nil {
+			revokeObservationOAuth(metadata.RevokedOAuth, errOut)
+			if metadata.Evidence.Execution == execution {
+				if capture != nil {
+					capture.evidence = metadata.Evidence
+					if appErr == nil {
+						capture.catalog = catalogFromDaemon(result, metadata)
+					}
+				}
+				checkedEvidence = metadata.Evidence
+			}
+		}
 		if appErr != nil {
 			return result, appErr
 		}
@@ -369,8 +427,20 @@ func run(ctx context.Context, opts options, positionals []string, parseErr error
 		}
 	}
 	defer redactor.FlushTo(errOut)
+	if len(checks) != 0 {
+		defer func() {
+			checkedEvidence.OAuthGeneration = target.oauthRun.observationGeneration()
+		}()
+	}
 	if req.operation == listTools {
 		catalog, runErr := directToolCatalog(ctx, target, redactor)
+		if capture != nil {
+			capture.evidence.OAuthGeneration = target.oauthRun.observationGeneration()
+			if runErr == nil {
+				observed := observedCatalog(catalog)
+				capture.catalog = &observed
+			}
+		}
 		if runErr != nil {
 			return nil, runErr.redacted(redactor)
 		}
@@ -979,13 +1049,14 @@ func serverList(cfg *config.Config) serversEnvelope {
 // the CLI and daemon independent from MCP transport construction without
 // introducing a general adapter layer.
 type connectionTarget struct {
-	command    *exec.Cmd
-	endpoint   string
-	httpClient *http.Client
-	sse        bool
-	oauth      mcpauth.OAuthHandler
-	oauthRun   *oauthRuntime
-	authServer string
+	command         *exec.Cmd
+	endpoint        string
+	httpClient      *http.Client
+	sse             bool
+	oauth           mcpauth.OAuthHandler
+	oauthRun        *oauthRuntime
+	authServer      string
+	toolListChanged func()
 }
 
 func (t connectionTarget) requiresToolPriming() bool { return t.endpoint != "" && !t.sse }
@@ -1110,6 +1181,10 @@ func makeCommand(server config.Server, root *config.Root, callerCWD string, look
 }
 
 func makeStdioCommand(stdio config.Stdio, root *config.Root, callerCWD string, lookup func(string) (string, bool)) (*exec.Cmd, []string, *appError) {
+	return makeStdioCommandWithEnv(stdio, root, callerCWD, lookup, os.Environ())
+}
+
+func makeStdioCommandWithEnv(stdio config.Stdio, root *config.Root, callerCWD string, lookup func(string) (string, bool), env []string) (*exec.Cmd, []string, *appError) {
 	arguments := make([]string, 0, len(stdio.Args))
 	secrets := make([]string, 0, len(stdio.Env)+len(stdio.Args))
 	for _, arg := range stdio.Args {
@@ -1122,7 +1197,6 @@ func makeStdioCommand(stdio config.Stdio, root *config.Root, callerCWD string, l
 			secrets = append(secrets, value.Text)
 		}
 	}
-	env := os.Environ()
 	for _, assignment := range stdio.Env {
 		value, err := resolveConfiguredValue(assignment.Value, lookup)
 		if err != nil {
@@ -1168,6 +1242,7 @@ func directTools(ctx context.Context, target connectionTarget, redactor *redacto
 
 type discoveredToolCatalog struct {
 	summaries []toolSummary
+	version   string
 }
 
 func directToolCatalog(ctx context.Context, target connectionTarget, redactor *redactor) (discoveredToolCatalog, *appError) {
@@ -1194,6 +1269,9 @@ func sessionToolCatalog(ctx context.Context, session *mcp.ClientSession, redacto
 		catalog.summaries = append(catalog.summaries, summary)
 	}
 	sort.Slice(catalog.summaries, func(i, j int) bool { return catalog.summaries[i].Name < catalog.summaries[j].Name })
+	if initialized := session.InitializeResult(); initialized != nil && initialized.ServerInfo != nil {
+		catalog.version = redactor.Redact(initialized.ServerInfo.Version)
+	}
 	return catalog, nil
 }
 
@@ -2028,14 +2106,15 @@ func mcpOperationError(err error, protocolCode string) *appError {
 
 func connectTarget(ctx context.Context, target connectionTarget, redactor *redactor) (*mcp.ClientSession, *appError) {
 	if target.command != nil {
-		return connectCommand(ctx, target.command, redactor)
+		target.command.Stderr = redactor
+		return connectSession(ctx, &mcp.CommandTransport{Command: target.command}, nil, target.toolListChanged)
 	}
 	if target.endpoint != "" {
 		if target.sse {
-			return connectSession(ctx, &mcp.SSEClientTransport{Endpoint: target.endpoint, HTTPClient: target.httpClient}, &mcp.ClientSessionOptions{ProtocolVersion: "2024-11-05"})
+			return connectSession(ctx, &mcp.SSEClientTransport{Endpoint: target.endpoint, HTTPClient: target.httpClient}, &mcp.ClientSessionOptions{ProtocolVersion: "2024-11-05"}, nil)
 		}
 		transport := &mcp.StreamableClientTransport{Endpoint: target.endpoint, HTTPClient: target.httpClient, OAuthHandler: target.oauth, DisableStandaloneSSE: true}
-		session, appErr := connectSession(ctx, transport, nil)
+		session, appErr := connectSession(ctx, transport, nil, nil)
 		if appErr != nil && appErr.code == "authorization_required" && target.authServer != "" {
 			appErr.action = authAction(target.authServer)
 		}
@@ -2055,7 +2134,7 @@ func connectTarget(ctx context.Context, target connectionTarget, redactor *redac
 
 func connectCommand(ctx context.Context, command *exec.Cmd, redactor *redactor) (*mcp.ClientSession, *appError) {
 	command.Stderr = redactor
-	return connectSession(ctx, &mcp.CommandTransport{Command: command}, nil)
+	return connectSession(ctx, &mcp.CommandTransport{Command: command}, nil, nil)
 }
 
 // connect remains a narrow compatibility helper for the stdio-specific
@@ -2064,11 +2143,13 @@ func connect(ctx context.Context, command *exec.Cmd, redactor *redactor) (*mcp.C
 	return connectCommand(ctx, command, redactor)
 }
 
-func connectSession(ctx context.Context, transport mcp.Transport, options *mcp.ClientSessionOptions) (*mcp.ClientSession, *appError) {
+func connectSession(ctx context.Context, transport mcp.Transport, options *mcp.ClientSessionOptions, changed func()) (*mcp.ClientSession, *appError) {
 	tracked := &trackedTransport{transport: transport}
-	client := mcp.NewClient(&mcp.Implementation{Name: "wirecmd", Version: buildinfo.Version()}, &mcp.ClientOptions{
-		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
-	})
+	clientOptions := &mcp.ClientOptions{MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}}
+	if changed != nil {
+		clientOptions.ToolListChangedHandler = func(_ context.Context, _ *mcp.ToolListChangedRequest) { changed() }
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "wirecmd", Version: buildinfo.Version()}, clientOptions)
 	session, err := client.Connect(ctx, tracked, options)
 	if err != nil {
 		if tracked.connection != nil {

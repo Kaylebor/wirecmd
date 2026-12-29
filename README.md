@@ -1,29 +1,33 @@
 # Wire Command (`wirecmd`)
 
-**Use MCP servers and language servers from any shell-capable AI agent,
-without depending on native MCP or LSP integrations in its harness.**
+**Use local and remote MCP servers and language servers from any shell-capable
+AI agent, without native MCP or LSP integrations in its harness.**
 
 Wirecmd is a shell-native capability runtime with a persistent local daemon.
 Configure providers outside your AI harness, discover their tools on demand,
-and reuse them across agents, terminals, scripts, and CI. MCP and LSP are the
-supported capability families today; ordinary shell tooling is the integration
-layer.
+and reuse them across agents, terminals, scripts, and CI. Alongside MCP and
+LSP, run configured local commands with `wirecmd exec NAME`. Ordinary shell
+tooling is the integration layer.
 
 ## Why Wirecmd?
 
+- **Local and remote providers:** use local stdio and remote Streamable HTTP MCP
+  servers through the same shell interface, alongside language servers.
 - **Portable integrations:** share provider configuration across shell-capable
   agents rather than maintaining a separate setup for each harness.
 - **On-demand discovery:** inspect tools and argument schemas only when needed,
   instead of injecting the entire tool inventory into the model's context.
 - **Shell composition:** combine provider calls with Git, jq, ripgrep, and other
-  commands in one script, without a model round trip for every intermediate step.
+  commands in Bash or Python scripts, without a model round trip for every
+  intermediate step.
 - **Persistent sessions:** retain initialized MCP connections and language
   servers across CLI invocations while their retained identity remains valid.
 - **Project-aware or shared providers:** reuse an account-level MCP service
   across projects, while keeping project-specific language servers or MCP
   instances rooted in their own workspaces.
-- **User-managed credentials:** configure environment-backed or age-encrypted
-  secrets and supported OAuth flows outside the agent harness.
+- **User-managed credentials:** configure supported OAuth flows and environment-
+  or age-backed secret references outside the agent harness. Remote providers
+  can use secret references in headers and query parameters.
 
 ```text
 agents / humans / scripts / CI
@@ -48,6 +52,7 @@ explicitly; Wirecmd does not install servers or infer their semantics.
 - SDK-backed OAuth for protected Streamable HTTP servers;
 - native, selector-routed LSP navigation, references, hover, signature help,
   document and workspace symbols, and pull diagnostics;
+- configured local commands with environment secret injection;
 - KDL 2 configuration with automatic discovery, workspace trust, and optional
   age-backed secret stores; and
 - a foreground local daemon that retains upstream sessions between commands.
@@ -74,7 +79,30 @@ go install github.com/Kaylebor/wirecmd@v0.7.0
 Linux and macOS are supported; see [release readiness](docs/release-readiness.md)
 for the qualification boundary and runtime prerequisites.
 
+## Remote provider example
+
+Replace this illustrative Streamable HTTP endpoint and secret names with your
+provider's values. Configure the age secret store first; see the
+[configuration reference](docs/configuration.md#streamable-http).
+
+```kdl
+wirecmd {
+    mcp "remote" {
+        http "https://example.test/mcp" {
+            query token=(secret)"age://QUERY_TOKEN"
+            header X-API-Key=(secret)"age://API_KEY"
+        }
+    }
+}
+```
+
+Use the fields required by your provider and omit any unused fields. Supported
+OAuth flows are another option for protected Streamable HTTP servers.
+
 ## First call
+
+The [remote provider example](#remote-provider-example) uses the same invocation
+interface as the local stdio provider below.
 
 Save a minimal workspace configuration as `.wirecmd/config.kdl`, replacing the
 command with an installed stdio MCP server executable and its actual arguments:
@@ -164,11 +192,9 @@ Wirecmd can compose global configuration with trusted `.wirecmd/config.kdl`
 files in the current workspace. Repeated `--config PATH` options instead
 provide the complete ordered source list and bypass automatic discovery and
 trust checks; an explicit path may use any filename.
-After changing configuration used by the daemon, run:
-
-```sh
-wirecmd daemon reload
-```
+The daemon adopts updated configuration on subsequent calls and reuses
+compatible retained sessions. Use `wirecmd daemon reload` to deliberately
+retire all sessions and start fresh on the next call.
 
 ### Global configuration and project-scoped sessions
 
@@ -284,8 +310,44 @@ contacts the daemon, resolves secrets, or opens OAuth.
 
 ## Learn more
 
-Agents can use the [bundled Wirecmd skill](skills/wirecmd/SKILL.md) for
-command discovery and examples. The skill is available from the source checkout.
+Managed skill installation is available in current source builds. Install a
+configuration-aware agent skill from the Wirecmd binary:
+
+```sh
+wirecmd skill install global
+wirecmd skill install project
+wirecmd skill refresh project
+wirecmd skill status project
+wirecmd skill regenerate project
+```
+
+Global installation creates `~/.agents/skills/wirecmd`. Project installation
+creates `.agents/skills/wirecmd-project` in the current directory and reflects
+its effective trusted configuration. Use the optional skills directory argument
+for a harness with a different layout, such as `.claude/skills`. Successful
+installation registers the skill for automatic regeneration while the daemon
+runs, including after daemon restart. Refresh explicitly discovers
+MCP tools and enables historical catalog capture for that context. Use live
+discovery to verify current tools. Manual regeneration remains available.
+The [`skill` contract](docs/plans/managed-skill-generation-plan.md)
+documents ownership, offline generation and scope. The base instructions are
+also available from the [source checkout](skills/wirecmd/SKILL.md).
+
+Providers can also declare associated skills from local directories, Git repositories
+or independently maintained skill directories. Run `wirecmd skill sync project`
+to acquire configured packages explicitly and update registered guidance.
+Use `wirecmd skill remove project NAME` to remove a managed publication while
+retaining its revisions. See [associated skills](docs/plans/associated-skills-plan.md).
+Cooperating command-based installers can produce a package in disposable
+staging. Select each explicitly with `wirecmd skill sync project -- NAME`.
+See [command skill acquisition](docs/plans/command-skill-acquisition-plan.md)
+for environment, output and filesystem access details.
+[Automatic synchronization](docs/plans/automatic-managed-skills-plan.md)
+explains registration, daemon adoption and project trust withdrawal.
+
+Some harnesses omit skill descriptions from their initial model context. In
+Codex CLI 0.179.0 and 0.180.0, `codex --disable omit_skill_descriptions` exposes
+the generated capability descriptions before loading the skill.
 
 - [Documentation index](docs/README.md): reading paths for users, contributors,
   and maintainers.

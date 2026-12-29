@@ -117,6 +117,9 @@ func runConfigAdmin(admin configAdmin) (any, *appError) {
 		if err != nil {
 			return nil, configurationError("trust_update_failed", err.Error(), "check the workspace path and private Wirecmd state directory")
 		}
+		if err := withdrawRevokedSkills(workspace); err != nil {
+			return nil, userActionError("skill_withdrawal_failed", "workspace trust was revoked but some managed skills could not be withdrawn", "inspect affected project skill directories and resolve modified files")
+		}
 		return map[string]any{"ok": true, "trust": map[string]any{"workspace": workspace, "status": "untrusted"}}, nil
 	case "status":
 		workspace, trusted, root, err := discovery.Status(path)

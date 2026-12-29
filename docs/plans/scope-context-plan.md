@@ -27,9 +27,11 @@ absolute path, otherwise `~/.config/wirecmd` on Linux and macOS. Wirecmd
 canonicalizes it when present and never creates it as a side effect of context
 resolution.
 
-Parsed configuration is cached by daemon generation, discovery mode, and
-ordered canonical source paths. Caller CWD is invocation context, not static
-configuration identity.
+Verified configuration snapshots are cached by daemon generation, discovery
+mode, ordered canonical source paths and applicable namespaces. The daemon
+automatically adopts fresh snapshots and reconciles context consumption of
+retained instances. Caller CWD remains invocation context. See
+[automatic synchronization](automatic-managed-skills-plan.md).
 
 ## Project-root resolution
 

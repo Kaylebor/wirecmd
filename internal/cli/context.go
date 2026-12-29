@@ -74,7 +74,15 @@ func resolveConfigContext(callerCWD string, configured []string) (configContext,
 }
 
 func loadContextConfig(source configContext) (*loadedConfiguration, error) {
-	composed, sources, err := config.LoadEffectiveSources(source.Configs, source.Discovered)
+	return loadContextConfigWith(source, config.LoadEffectiveSources)
+}
+
+func loadRegularContextConfig(source configContext) (*loadedConfiguration, error) {
+	return loadContextConfigWith(source, config.LoadEffectiveRegularSources)
+}
+
+func loadContextConfigWith(source configContext, load func([]string, bool) (*config.Config, []*config.Source, error)) (*loadedConfiguration, error) {
+	composed, sources, err := load(source.Configs, source.Discovered)
 	if err != nil {
 		return nil, err
 	}

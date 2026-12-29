@@ -58,7 +58,7 @@ func Resolve(cwd string) (*Result, error) {
 		return nil, err
 	}
 	result := &Result{CWD: canonicalCWD}
-	global, err := globalConfigPath()
+	global, err := GlobalConfigPath()
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +377,8 @@ func stateDirectory() (string, error) {
 	return filepath.Join(home, ".local", "state", "wirecmd"), nil
 }
 
-func globalConfigPath() (string, error) {
+// GlobalConfigPath locates the global source without inspecting workspace trust.
+func GlobalConfigPath() (string, error) {
 	if path := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(path) {
 		return filepath.Join(path, "wirecmd", "config.kdl"), nil
 	}

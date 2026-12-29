@@ -470,7 +470,7 @@ func runLSPCommand(ctx context.Context, opts options, request lspRequest, _ io.R
 		if opts.direct {
 			return makeLSPStatusEnvelope(definitions, providerContext, file, nil), nil
 		}
-		rpc := daemonRequest{Operation: statusLSP, CWD: cwd, ProjectRoot: workspace, GlobalRoot: providerContext.GlobalRoot, TrustedBoundary: providerContext.TrustedBoundary, WorkspaceConfig: providerContext.WorkspaceConfig, WorkspaceDirectory: providerContext.WorkspaceDirectory, Configs: providerContext.Configs, Discovered: providerContext.Discovered, Fingerprint: configFingerprint(cfg), LSPFile: file, LSPOperation: lspStatus}
+		rpc := daemonRequest{Operation: statusLSP, CWD: cwd, ProjectRoot: workspace, GlobalRoot: providerContext.GlobalRoot, StateRoot: daemonStateRoot(), TrustedBoundary: providerContext.TrustedBoundary, WorkspaceConfig: providerContext.WorkspaceConfig, WorkspaceDirectory: providerContext.WorkspaceDirectory, Configs: providerContext.Configs, Discovered: providerContext.Discovered, Fingerprint: daemonConfigurationFingerprint(loaded), LSPFile: file, LSPOperation: lspStatus}
 		result, callErr, _ := daemonRequestCallWithClient(client, rpc, errOut)
 		return result, callErr
 	}
@@ -506,7 +506,7 @@ func runLSPCommand(ctx context.Context, opts options, request lspRequest, _ io.R
 		if isLSPNavigation(request.Operation) {
 			daemonOperation = navigateLSP
 		}
-		rpc := daemonRequest{Operation: daemonOperation, CWD: cwd, ProjectRoot: workspace, GlobalRoot: providerContext.GlobalRoot, TrustedBoundary: providerContext.TrustedBoundary, WorkspaceConfig: providerContext.WorkspaceConfig, WorkspaceDirectory: providerContext.WorkspaceDirectory, Configs: providerContext.Configs, Discovered: providerContext.Discovered, Fingerprint: configFingerprint(cfg), Execution: matchedLSPExecutionFingerprint(matches, nil, workspace, cfg.Secrets), SecretScopes: secretScopes, LSPFile: file, LSPLine: request.Line, LSPColumn: request.Column, LSPQuery: request.Query, LSPQuerySet: request.QuerySet, LSPOperation: request.Operation, LSPIncludeDeclaration: request.IncludeDeclaration}
+		rpc := daemonRequest{Operation: daemonOperation, CWD: cwd, ProjectRoot: workspace, GlobalRoot: providerContext.GlobalRoot, StateRoot: daemonStateRoot(), TrustedBoundary: providerContext.TrustedBoundary, WorkspaceConfig: providerContext.WorkspaceConfig, WorkspaceDirectory: providerContext.WorkspaceDirectory, Configs: providerContext.Configs, Discovered: providerContext.Discovered, Fingerprint: daemonConfigurationFingerprint(loaded), Execution: matchedLSPExecutionFingerprint(matches, nil, workspace, cfg.Secrets), SecretScopes: secretScopes, LSPFile: file, LSPLine: request.Line, LSPColumn: request.Column, LSPQuery: request.Query, LSPQuerySet: request.QuerySet, LSPOperation: request.Operation, LSPIncludeDeclaration: request.IncludeDeclaration}
 		result, callErr, _ := daemonRequestCallWithClient(client, rpc, errOut)
 		return result, callErr
 	}

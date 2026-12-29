@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -32,7 +33,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const daemonProtocol = 16
+const daemonProtocol = 17
 
 type daemonAdmin struct {
 	command string
@@ -109,6 +110,7 @@ type daemonRequest struct {
 	CWD                   string                      `json:"cwd"`
 	ProjectRoot           string                      `json:"project_root,omitempty"`
 	GlobalRoot            string                      `json:"global_root,omitempty"`
+	StateRoot             string                      `json:"state_root,omitempty"`
 	ProviderRoot          string                      `json:"provider_root,omitempty"`
 	ScopeOwner            string                      `json:"scope_owner,omitempty"`
 	TrustedBoundary       string                      `json:"trusted_boundary,omitempty"`
@@ -118,6 +120,7 @@ type daemonRequest struct {
 	Discovered            bool                        `json:"discovered,omitempty"`
 	Fingerprint           string                      `json:"fingerprint,omitempty"`
 	Execution             string                      `json:"execution_fingerprint,omitempty"`
+	InventoryEvidence     bool                        `json:"inventory_evidence,omitempty"`
 	SecretScopes          map[string]secretScopeInput `json:"secret_scopes,omitempty"`
 	Admin                 string                      `json:"admin,omitempty"`
 	Auth                  string                      `json:"auth,omitempty"`
@@ -137,12 +140,13 @@ type secretScopeInput struct {
 }
 
 type daemonReply struct {
-	Type     string          `json:"type,omitempty"`
-	URL      string          `json:"url,omitempty"`
-	Result   json.RawMessage `json:"result,omitempty"`
-	Error    *errorBody      `json:"error,omitempty"`
-	ExitCode int             `json:"exit_code,omitempty"`
-	Warnings []string        `json:"warnings,omitempty"`
+	Type        string           `json:"type,omitempty"`
+	URL         string           `json:"url,omitempty"`
+	Result      json.RawMessage  `json:"result,omitempty"`
+	Error       *errorBody       `json:"error,omitempty"`
+	ExitCode    int              `json:"exit_code,omitempty"`
+	Warnings    []string         `json:"warnings,omitempty"`
+	Observation *catalogMetadata `json:"observation,omitempty"`
 }
 
 func appErrorFromBody(body *errorBody, code int) *appError {
@@ -170,8 +174,9 @@ func absoluteConfigPaths(cwd string, paths []string) ([]string, error) {
 	return result, nil
 }
 
-func daemonRequestFromConfig(req request, cfg *config.Config, source configContext) daemonRequest {
-	request := daemonRequest{Operation: req.operation, Server: req.server, Tool: req.tool, URI: req.uri, Arguments: req.arguments, Projected: req.projected, Overlay: req.overlay, Help: req.help, CWD: source.CWD, Configs: source.Configs, Discovered: source.Discovered, TrustedBoundary: source.TrustedBoundary, WorkspaceConfig: source.WorkspaceConfig, WorkspaceDirectory: source.WorkspaceDirectory, Fingerprint: configFingerprint(cfg)}
+func daemonRequestFromConfig(req request, loaded *loadedConfiguration, source configContext) daemonRequest {
+	cfg := loaded.Config
+	request := daemonRequest{Operation: req.operation, Server: req.server, Tool: req.tool, URI: req.uri, Arguments: req.arguments, Projected: req.projected, Overlay: req.overlay, Help: req.help, CWD: source.CWD, GlobalRoot: globalWirecmdRoot(), StateRoot: daemonStateRoot(), Configs: source.Configs, Discovered: source.Discovered, TrustedBoundary: source.TrustedBoundary, WorkspaceConfig: source.WorkspaceConfig, WorkspaceDirectory: source.WorkspaceDirectory, Fingerprint: daemonConfigurationFingerprint(loaded)}
 	if req.operation != listServers {
 		if server, ok := findServer(cfg, req.server); ok {
 			request.Execution = serverExecutionFingerprint(server, nil, source.CWD, cfg.Secrets)
@@ -424,16 +429,19 @@ type daemon struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu          sync.Mutex
-	generation  uint64
-	configs     map[string]*daemonConfig
-	pools       map[string]*poolEntry
-	retiring    map[*retainedInstance]struct{}
-	connections map[net.Conn]struct{}
-	closing     bool
-	hmacKey     []byte
-	authFlows   map[string]struct{}
-	secretCache map[string]secretCacheEntry
+	configLoadMu     sync.Mutex
+	configContexts   map[string]*daemonConfigContext
+	mu               sync.Mutex
+	generation       uint64
+	configs          map[string]*daemonConfig
+	pools            map[string]*poolEntry
+	retiring         map[*retainedInstance]struct{}
+	connections      map[net.Conn]struct{}
+	closing          bool
+	hmacKey          []byte
+	observationEpoch string
+	authFlows        map[string]struct{}
+	secretCache      map[string]secretCacheEntry
 }
 
 type daemonConfig struct {
@@ -448,6 +456,7 @@ type secretCacheEntry struct {
 }
 
 type poolEntry struct {
+	consumers   map[string]poolConsumer
 	ready       chan struct{}
 	instance    *retainedInstance
 	err         *appError
@@ -458,6 +467,7 @@ type poolEntry struct {
 }
 
 type retainedInstance struct {
+	catalogDirty         *atomic.Bool
 	mu                   sync.Mutex
 	session              *mcp.ClientSession
 	lspSession           *lspclient.Session
@@ -469,6 +479,7 @@ type retainedInstance struct {
 	broken               bool
 	closed               bool
 	oauthRun             *oauthRuntime
+	observationAuth      string
 	lspName              string
 	lspWorkspace         string
 	lspExecution         string
@@ -531,7 +542,7 @@ func newDaemon(stderr io.Writer) (*daemon, *appError) {
 		_ = lock.Close()
 		return nil, transportError("daemon_socket_permissions_failed", err.Error(), "check the Wirecmd runtime directory")
 	}
-	key := make([]byte, 32)
+	key := make([]byte, 48)
 	if _, err := rand.Read(key); err != nil {
 		_ = listener.Close()
 		removeOwnedSocket(socket)
@@ -539,7 +550,7 @@ func newDaemon(stderr io.Writer) (*daemon, *appError) {
 		return nil, transportError("daemon_randomness_failed", err.Error(), "restart Wirecmd after system randomness is available")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &daemon{listener: listener, socket: socket, lock: lock, stderr: stderr, ctx: ctx, cancel: cancel, configs: map[string]*daemonConfig{}, pools: map[string]*poolEntry{}, retiring: map[*retainedInstance]struct{}{}, connections: map[net.Conn]struct{}{}, hmacKey: key, authFlows: map[string]struct{}{}, secretCache: map[string]secretCacheEntry{}}, nil
+	return &daemon{listener: listener, socket: socket, lock: lock, stderr: stderr, ctx: ctx, cancel: cancel, configs: map[string]*daemonConfig{}, configContexts: map[string]*daemonConfigContext{}, pools: map[string]*poolEntry{}, retiring: map[*retainedInstance]struct{}{}, connections: map[net.Conn]struct{}{}, hmacKey: key[:32], observationEpoch: hex.EncodeToString(key[32:]), authFlows: map[string]struct{}{}, secretCache: map[string]secretCacheEntry{}}, nil
 }
 
 func (d *daemon) close() {
@@ -590,6 +601,15 @@ func removeOwnedSocket(path string) {
 }
 
 func (d *daemon) serve(ctx context.Context) error {
+	d.mu.Lock()
+	if d.closing || d.ctx.Err() != nil {
+		d.mu.Unlock()
+		return context.Canceled
+	}
+	d.wg.Add(2)
+	d.mu.Unlock()
+	go func() { defer d.wg.Done(); d.watchManagedSkills() }()
+	go func() { defer d.wg.Done(); d.watchCatalogNotifications() }()
 	go func() {
 		<-ctx.Done()
 		d.cancel()
@@ -699,19 +719,19 @@ func daemonDial() (net.Conn, *appError) {
 	return connection, nil
 }
 
-func daemonRequestCall(ctx context.Context, request daemonRequest, errOut io.Writer) (any, *appError, bool) {
+func daemonRequestCall(ctx context.Context, request daemonRequest, errOut io.Writer) (any, *appError, *catalogMetadata) {
 	client, appErr := openDaemonClient(ctx)
 	if appErr != nil {
-		return nil, appErr, false
+		return nil, appErr, nil
 	}
 	defer client.Close()
 	return daemonRequestCallWithClient(client, request, errOut)
 }
 
-func daemonRequestCallWithClient(client *daemonClient, request daemonRequest, errOut io.Writer) (any, *appError, bool) {
+func daemonRequestCallWithClient(client *daemonClient, request daemonRequest, errOut io.Writer) (any, *appError, *catalogMetadata) {
 	reply, appErr := client.request(request)
 	if appErr != nil {
-		return nil, appErr, false
+		return nil, appErr, nil
 	}
 	for _, warning := range reply.Warnings {
 		fmt.Fprintln(errOut, "wirecmd warning:", warning)
@@ -724,15 +744,15 @@ func daemonRequestCallWithClient(client *daemonClient, request daemonRequest, er
 				appErr.result = &result
 			}
 		}
-		return nil, appErr, false
+		return nil, appErr, reply.Observation
 	}
 	var result any
 	decoder := json.NewDecoder(strings.NewReader(string(reply.Result)))
 	decoder.UseNumber()
 	if err := decoder.Decode(&result); err != nil {
-		return nil, transportError("daemon_response_invalid", err.Error(), "restart the Wirecmd daemon"), false
+		return nil, transportError("daemon_response_invalid", err.Error(), "restart the Wirecmd daemon"), nil
 	}
-	return result, nil, false
+	return result, nil, reply.Observation
 }
 
 func runDaemonAdmin(ctx context.Context, command string, errOut io.Writer) (any, *appError) {
@@ -848,7 +868,7 @@ func (c *daemonClient) request(request daemonRequest) (daemonReply, *appError) {
 	}
 }
 
-func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL func(string) error) daemonReply {
+func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL func(string) error) (reply daemonReply) {
 	if request.Admin != "" {
 		return d.executeAdmin(request.Admin)
 	}
@@ -872,7 +892,7 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 	if request.ProviderRoot != "" && (!filepath.IsAbs(request.ProviderRoot) || filepath.Clean(request.ProviderRoot) != request.ProviderRoot) {
 		return errorReply(configurationError("daemon_context_invalid", "daemon provider root must be absolute and clean", "use the Wirecmd CLI"))
 	}
-	for _, path := range []string{request.TrustedBoundary, request.WorkspaceConfig, request.WorkspaceDirectory} {
+	for _, path := range []string{request.TrustedBoundary, request.WorkspaceConfig, request.WorkspaceDirectory, request.StateRoot, request.GlobalRoot} {
 		if path != "" && (!filepath.IsAbs(path) || filepath.Clean(path) != path) {
 			return errorReply(configurationError("daemon_context_invalid", "daemon discovery context paths must be absolute and clean", "use the Wirecmd CLI"))
 		}
@@ -896,35 +916,11 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 		}
 	}
 	generation := d.currentGeneration()
-	key := daemonConfigKey(request.Configs, request.Discovered, generation)
-	d.mu.Lock()
-	cached := d.configs[key]
-	d.mu.Unlock()
-	if cached == nil {
-		source := configContext{CWD: request.CWD, Configs: request.Configs, Discovered: request.Discovered, TrustedBoundary: request.TrustedBoundary, WorkspaceConfig: request.WorkspaceConfig, WorkspaceDirectory: request.WorkspaceDirectory}
-		loaded, err := loadContextConfig(source)
-		if err != nil {
-			return errorReply(configurationError("config_invalid", err.Error(), "correct the supplied KDL configuration"))
-		}
-		cached = &daemonConfig{config: loaded.Config, declaredRoot: loaded.DeclaredRoot, fingerprint: configFingerprint(loaded.Config)}
-		d.mu.Lock()
-		if d.closing || d.generation != generation {
-			d.mu.Unlock()
-			return errorReply(transportError("instance_retired", "the daemon configuration generation changed while loading configuration", "retry after daemon reload completes"))
-		}
-		// A concurrent loader may have populated the same context; either
-		// semantic equivalent config is safe because no watcher exists.
-		if current := d.configs[key]; current != nil {
-			cached = current
-		} else {
-			d.configs[key] = cached
-		}
-		d.mu.Unlock()
+	cached, ctx, appErr := d.adoptDaemonConfig(ctx, request, generation)
+	if appErr != nil {
+		return errorReply(appErr)
 	}
-	warnings := []string(nil)
-	if request.Fingerprint != cached.fingerprint {
-		warnings = []string{"configuration differs from the daemon cache; run wirecmd daemon reload to apply it"}
-	}
+	var warnings []string
 	if request.Operation == listServers {
 		return resultReply(serverList(cached.config), warnings)
 	}
@@ -945,11 +941,18 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 	if runtimeErr != nil {
 		return errorReplyWithWarnings(runtimeErr, warnings)
 	}
-	if request.Fingerprint != cached.fingerprint && request.Execution != serverExecutionFingerprint(server, nil, runtimeContext.Root, cached.config.Secrets) {
-		return errorReplyWithWarnings(configurationError("config_mismatch", "selected server execution configuration differs from the daemon cache", "run wirecmd daemon reload and retry"), warnings)
+	if request.Execution != serverExecutionFingerprint(server, nil, runtimeContext.Root, cached.config.Secrets) {
+		return errorReplyWithWarnings(configurationError("config_mismatch", "selected server execution configuration differs from the request", "retry with the current configuration"), warnings)
 	}
 	if request.ProviderRoot != runtimeContext.Root || request.ScopeOwner != runtimeContext.Owner {
 		return errorReplyWithWarnings(configurationError("daemon_context_invalid", "daemon provider scope context does not match the selected server", "use the Wirecmd CLI"), warnings)
+	}
+	var observation *catalogMetadata
+	if request.InventoryEvidence && request.Auth == "" {
+		observation = &catalogMetadata{}
+		observation.Evidence.Execution = serverExecutionFingerprint(server, nil, runtimeContext.Root, cached.config.Secrets)
+		observation.Evidence.DaemonEpoch = d.observationEpoch
+		defer func() { reply.Observation = observation }()
 	}
 	scopeInput, ok := request.SecretScopes[string(server.Scope)]
 	if !ok {
@@ -991,6 +994,9 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 		if resolveErr != nil {
 			return errorReplyWithWarnings(resolveErr, warnings)
 		}
+		if observation != nil {
+			observation.Evidence.DaemonAuth = d.resolvedAuthIdentity(server, resolved.lookup)
+		}
 	}
 	if request.Auth != "" {
 		return d.executeAuth(ctx, request, server, nil, resolved.lookup, warnings, emitURL)
@@ -1003,16 +1009,34 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 		}
 		if metadataKey != "" {
 			auth := d.resolvedAuthIdentity(server, resolved.lookup)
-			d.rememberSecretPools(metadataKey, snapshotIdentity, map[string]string{server.Name: mcpPoolKey(server, runtimeContext.Owner, nil, runtimeContext.Root, generation, auth)})
+			d.rememberSecretPools(ctx, metadataKey, snapshotIdentity, map[string]string{server.Name: mcpPoolKey(server, runtimeContext.Owner, nil, runtimeContext.Root, generation, auth)})
 		}
 	}
 	defer d.release(instance)
+	defer func() {
+		if revoked := instance.oauthRun.revokedObservationGeneration(); revoked != "" {
+			if observation == nil {
+				reply.Observation = &catalogMetadata{RevokedOAuth: revoked}
+			} else if observation.RevokedOAuth == "" {
+				observation.RevokedOAuth = revoked
+			}
+		}
+	}()
+	if observation != nil {
+		observation.Evidence.DaemonAuth = instance.observationAuth
+		observation.Evidence.OAuthGeneration = instance.oauthRun.observationGeneration()
+		defer func() { observation.Evidence.OAuthGeneration = instance.oauthRun.observationGeneration() }()
+	}
 	if instance.oauthRun != nil {
 		current, err := instance.oauthRun.CredentialsCurrent()
 		if err != nil {
 			return errorReplyWithWarnings(oauthStoreError(err), warnings)
 		}
 		if !current {
+			if observation != nil {
+				observation.RevokedOAuth = observation.Evidence.OAuthGeneration
+			}
+			revokeObservationOAuth(instance.oauthRun.observationGeneration(), d.stderr)
 			d.retireOAuthCredential(instance.oauthRun.flowKey())
 			return errorReplyWithWarnings(transportError("instance_retired", "the stored OAuth credential changed since this session started", "retry to create a session with the current credential"), warnings)
 		}
@@ -1028,6 +1052,10 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 	var result any
 	if request.Operation == listTools {
 		catalog, appErr := sessionToolCatalog(ctx, instance.session, instance.redactor)
+		if observation != nil {
+			observation.ServerVersion = catalog.version
+			observation.Evidence.OAuthGeneration = instance.oauthRun.observationGeneration()
+		}
 		if appErr != nil {
 			d.noteSDKOperation(instance, appErr)
 			return errorReplyWithWarnings(appErr.redacted(instance.redactor), warnings)
@@ -1035,6 +1063,9 @@ func (d *daemon) execute(ctx context.Context, request daemonRequest, emitURL fun
 		instance.toolsPrimed = true
 		if ctx.Err() != nil {
 			return errorReplyWithWarnings(transportError("daemon_request_canceled", "daemon request was canceled by its client", "retry the request"), warnings)
+		}
+		if observation != nil {
+			observation.Complete = true
 		}
 		if request.Help == serverHelp {
 			result = helpResponse{Kind: serverHelp, Server: server.Name, Tools: catalog.summaries}
@@ -1218,8 +1249,8 @@ func (d *daemon) executeLSP(ctx context.Context, request daemonRequest, cached *
 	if appErr != nil {
 		return errorReplyWithWarnings(appErr, warnings)
 	}
-	if request.Fingerprint != cached.fingerprint && request.Execution != matchedLSPExecutionFingerprint(matches, nil, workspace, cached.config.Secrets) {
-		return errorReplyWithWarnings(configurationError("config_mismatch", "selected LSP execution configuration differs from the daemon cache", "run wirecmd daemon reload and retry"), warnings)
+	if request.Execution != matchedLSPExecutionFingerprint(matches, nil, workspace, cached.config.Secrets) {
+		return errorReplyWithWarnings(configurationError("config_mismatch", "selected LSP execution configuration differs from the request", "retry with the current configuration"), warnings)
 	}
 	instances := make([]*retainedInstance, len(matches))
 	type lspScopeState struct {
@@ -1368,7 +1399,7 @@ func (d *daemon) executeLSP(ctx context.Context, request daemonRequest, cached *
 	wait.Wait()
 	for _, state := range states {
 		if state.metadataKey != "" && !state.allCached && len(state.newPoolKeys) == len(state.matches) {
-			d.rememberSecretPools(state.metadataKey, state.snapshotIdentity, state.newPoolKeys)
+			d.rememberSecretPools(ctx, state.metadataKey, state.snapshotIdentity, state.newPoolKeys)
 		}
 	}
 	result, appErr := aggregateLSPRequestResults(lspReq, workspace, request.LSPFile, matches, results)
@@ -1496,15 +1527,17 @@ func lspPoolKey(definition config.LSP, owner string, root *config.Root, cwd stri
 func (d *daemon) acquireLSP(ctx context.Context, definition config.LSP, owner string, root *config.Root, cwd string, resolved resolvedSecretSet, generation uint64) (*retainedInstance, *appError) {
 	key := lspPoolKey(definition, owner, root, cwd, generation, d.lspResolvedAuthIdentity(definition, resolved.lookup))
 	d.mu.Lock()
-	if d.closing || d.generation != generation {
+	if d.closing || d.generation != generation || !d.admissionCurrentLocked(ctx) {
 		d.mu.Unlock()
 		return nil, transportError("instance_retired", "the daemon configuration generation changed before the LSP instance started", "retry after daemon reload completes")
 	}
 	if entry := d.pools[key]; entry != nil {
+		d.attachConsumerLocked(ctx, key, entry)
 		d.mu.Unlock()
 		return d.waitForLSPInstance(ctx, entry, generation, false)
 	}
 	entry := &poolEntry{ready: make(chan struct{})}
+	d.attachConsumerLocked(ctx, key, entry)
 	d.pools[key] = entry
 	d.wg.Add(1)
 	d.mu.Unlock()
@@ -1629,7 +1662,10 @@ func (d *daemon) cachedInstance(ctx context.Context, metadataKey, snapshot, name
 	metadata, ok := d.secretCache[metadataKey]
 	poolKey := metadata.poolKeys[name]
 	entry := d.pools[poolKey]
-	valid := ok && metadata.snapshot == snapshot && poolKey != "" && entry != nil && !entry.broken && !entry.retiring
+	valid := ok && metadata.snapshot == snapshot && poolKey != "" && entry != nil && !entry.broken && !entry.retiring && d.admissionCurrentLocked(ctx)
+	if valid {
+		d.attachConsumerLocked(ctx, poolKey, entry)
+	}
 	d.mu.Unlock()
 	if !valid {
 		return nil, false, nil
@@ -1650,10 +1686,14 @@ func (d *daemon) cachedInstance(ctx context.Context, metadataKey, snapshot, name
 	return instance, true, nil
 }
 
-func (d *daemon) rememberSecretPools(metadataKey, snapshot string, poolKeys map[string]string) {
+func (d *daemon) rememberSecretPools(ctx context.Context, metadataKey, snapshot string, poolKeys map[string]string) {
 	toClose := make([]*retainedInstance, 0)
 	displaced := map[string]struct{}{}
 	d.mu.Lock()
+	if !d.admissionCurrentLocked(ctx) {
+		d.mu.Unlock()
+		return
+	}
 	previous := d.secretCache[metadataKey]
 	for name, previousKey := range previous.poolKeys {
 		if nextKey := poolKeys[name]; previousKey != "" && previousKey != nextKey {
@@ -1686,6 +1726,16 @@ func (d *daemon) retirePoolKeyLocked(key string, displaced map[string]struct{}, 
 		return
 	}
 	delete(d.pools, key)
+	for metadataKey, metadata := range d.secretCache {
+		for name, poolKey := range metadata.poolKeys {
+			if poolKey == key {
+				delete(metadata.poolKeys, name)
+			}
+		}
+		if len(metadata.poolKeys) == 0 {
+			delete(d.secretCache, metadataKey)
+		}
+	}
 	entry.retiring = true
 	if entry.instance == nil {
 		return
@@ -1709,11 +1759,12 @@ func (d *daemon) acquire(ctx context.Context, server config.Server, owner string
 	auth := d.resolvedAuthIdentity(server, resolved.lookup)
 	key := mcpPoolKey(server, owner, root, cwd, generation, auth)
 	d.mu.Lock()
-	if d.closing || d.generation != generation {
+	if d.closing || d.generation != generation || !d.admissionCurrentLocked(ctx) {
 		d.mu.Unlock()
 		return nil, transportError("instance_retired", "the daemon configuration generation changed before the server instance started", "retry after daemon reload completes")
 	}
 	if entry := d.pools[key]; entry != nil {
+		d.attachConsumerLocked(ctx, key, entry)
 		d.mu.Unlock()
 		return d.waitForInstance(ctx, entry, generation, false)
 	}
@@ -1721,6 +1772,7 @@ func (d *daemon) acquire(ctx context.Context, server config.Server, owner string
 	if server.HTTP != nil && server.HTTP.Kind != config.HTTPTransportSSE && !hasAuthorizationHeader(*server.HTTP) {
 		entry.authStarted = make(chan struct{})
 	}
+	d.attachConsumerLocked(ctx, key, entry)
 	d.pools[key] = entry
 	d.wg.Add(1)
 	d.mu.Unlock()
@@ -1756,7 +1808,7 @@ func (d *daemon) waitForInstance(ctx context.Context, entry *poolEntry, generati
 	d.mu.Lock()
 	appErr := entry.err
 	broken := entry.broken
-	retiring := entry.retiring || d.closing || d.generation != generation
+	retiring := entry.retiring || d.closing || d.generation != generation || !d.admissionCurrentLocked(ctx)
 	instance := entry.instance
 	if appErr == nil && !broken && !retiring && instance != nil {
 		instance.active++
@@ -1798,6 +1850,11 @@ func (d *daemon) startInstance(clientCtx context.Context, entry *poolEntry, key 
 		}
 	}
 	var started *retainedInstance
+	var dirty *atomic.Bool
+	if appErr == nil && target.command != nil {
+		dirty = &atomic.Bool{}
+		target.toolListChanged = func() { dirty.Store(true) }
+	}
 	if appErr == nil {
 		if target.oauthRun != nil {
 			target.oauthRun.setRedactor(redactor)
@@ -1813,7 +1870,7 @@ func (d *daemon) startInstance(clientCtx context.Context, entry *poolEntry, key 
 			if target.oauthRun != nil {
 				target.oauthRun.markConnected()
 			}
-			started = &retainedInstance{session: session, redactor: redactor, breakOnRequestCancel: target.endpoint != "", toolsPrimed: target.sse, oauthRun: target.oauthRun}
+			started = &retainedInstance{catalogDirty: dirty, session: session, redactor: redactor, breakOnRequestCancel: target.endpoint != "", toolsPrimed: target.sse, oauthRun: target.oauthRun, observationAuth: d.resolvedAuthIdentity(server, resolved.lookup)}
 		}
 	} else {
 		redactor.FlushTo(d.stderr)
@@ -1979,6 +2036,7 @@ func (d *daemon) executeAdmin(command string) daemonReply {
 			}
 		}
 		d.configs = map[string]*daemonConfig{}
+		d.configContexts = map[string]*daemonConfigContext{}
 		d.pools = map[string]*poolEntry{}
 		d.secretCache = map[string]secretCacheEntry{}
 		d.generation++
