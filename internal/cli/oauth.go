@@ -60,20 +60,21 @@ type oauthRuntime struct {
 	listener    net.Listener
 	redirectURL string
 
-	mu            sync.Mutex
-	record        oauthstore.Record
-	payload       oauthRecordPayload
-	found         bool
-	loadErr       error
-	flowActive    bool
-	flowResult    chan *mcpauth.AuthorizationResult
-	flowErr       chan error
-	server        *http.Server
-	serverStarted bool
-	onFlowStart   func() error
-	onFlowEnd     func()
-	initialCtx    context.Context
-	redactor      *redactor
+	mu                sync.Mutex
+	record            oauthstore.Record
+	revokedGeneration string
+	payload           oauthRecordPayload
+	found             bool
+	loadErr           error
+	flowActive        bool
+	flowResult        chan *mcpauth.AuthorizationResult
+	flowErr           chan error
+	server            *http.Server
+	serverStarted     bool
+	onFlowStart       func() error
+	onFlowEnd         func()
+	initialCtx        context.Context
+	redactor          *redactor
 }
 
 func newOAuthRuntime(httpConfig config.HTTP, endpoint string, clientSecret string, interactive, force bool, emitURL func(string)) (*oauthRuntime, *appError) {
@@ -163,6 +164,27 @@ func (r *oauthRuntime) setRedactor(redactor *redactor) {
 
 func (r *oauthRuntime) flowKey() string { return credentialIDForDiagnostics(r.identity) }
 
+func (r *oauthRuntime) observationGeneration() string {
+	if r == nil {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.found {
+		return ""
+	}
+	return r.record.Generation
+}
+
+func (r *oauthRuntime) revokedObservationGeneration() string {
+	if r == nil {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.revokedGeneration
+}
+
 func (d *daemon) beginOAuthFlow(runtime *oauthRuntime) error {
 	key := runtime.flowKey()
 	d.mu.Lock()
@@ -220,6 +242,8 @@ func (r *oauthRuntime) Handler(httpConfig config.HTTP, clientSecret string) (mcp
 	}
 	settings.NewTokenSource = func(ctx context.Context, cfg *oauth2.Config, token *oauth2.Token) (oauth2.TokenSource, error) {
 		r.mu.Lock()
+		previousGeneration := r.record.Generation
+		var revoked string
 		r.payload = oauthRecordPayload{Registration: registration, Config: configToOAuth(cfg), Token: token}
 		payload, err := json.Marshal(r.payload)
 		if err == nil {
@@ -228,12 +252,24 @@ func (r *oauthRuntime) Handler(httpConfig config.HTTP, clientSecret string) (mcp
 			r.record, err = r.store.Save(r.identity, oauthstore.Record{Payload: payload})
 			if err == nil {
 				r.found = true
+				if previousGeneration != "" && previousGeneration != r.record.Generation {
+					revoked = previousGeneration
+					r.revokedGeneration = revoked
+				}
 			}
 		}
 		if err == nil && r.redactor != nil {
 			r.redactor.ProtectSecrets(cfg.ClientSecret, token.AccessToken, token.RefreshToken)
 		}
+		diagnostic := r.redactor
 		r.mu.Unlock()
+		if revoked != "" {
+			var writer io.Writer = io.Discard
+			if diagnostic != nil {
+				writer = diagnostic
+			}
+			revokeObservationOAuth(revoked, writer)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -520,9 +556,11 @@ func runDirectAuth(ctx context.Context, admin authAdmin, server config.Server, r
 		}
 		return authEnvelope{OK: true, Auth: status}, nil
 	case "logout":
-		if _, err := store.Delete(identity); err != nil {
+		_, generation, err := store.DeleteWithGeneration(identity)
+		if err != nil {
 			return nil, oauthStoreError(err)
 		}
+		revokeObservationOAuth(generation, errOut)
 		return authEnvelope{OK: true, Auth: authStatus{Server: server.Name, Status: "logged_out"}}, nil
 	case "login":
 		if !isInteractiveTerminal(in, errOut) || os.Getenv("WIRECMD_NONINTERACTIVE") == "1" {
@@ -553,6 +591,9 @@ func runDirectAuth(ctx context.Context, admin authAdmin, server config.Server, r
 		}
 		if !found || (beforeFound && after.Generation == before.Generation) {
 			return nil, authenticationError("oauth_not_required", "the upstream server did not request a fresh OAuth authorization", "verify that the selected endpoint requires OAuth")
+		}
+		if beforeFound {
+			revokeObservationOAuth(before.Generation, errOut)
 		}
 		var payload oauthRecordPayload
 		if err := json.Unmarshal(after.Payload, &payload); err != nil || payload.Token == nil {
@@ -623,11 +664,15 @@ func (d *daemon) executeAuth(ctx context.Context, request daemonRequest, server 
 		}
 		return resultReply(authEnvelope{OK: true, Auth: status}, warnings)
 	case "logout":
-		if _, err := store.Delete(identity); err != nil {
+		_, generation, err := store.DeleteWithGeneration(identity)
+		if err != nil {
 			return errorReplyWithWarnings(oauthStoreError(err), warnings)
 		}
+		revokeObservationOAuth(generation, d.stderr)
 		d.retireOAuthCredential(credentialIDForDiagnostics(identity))
-		return resultReply(authEnvelope{OK: true, Auth: authStatus{Server: server.Name, Status: "logged_out"}}, warnings)
+		reply := resultReply(authEnvelope{OK: true, Auth: authStatus{Server: server.Name, Status: "logged_out"}}, warnings)
+		reply.Observation = &catalogMetadata{RevokedOAuth: generation}
+		return reply
 	case "login":
 		if !request.Interactive {
 			return errorReplyWithWarnings(userActionError("interactive_terminal_required", "OAuth login requires local terminal input and diagnostics", "run this command from an interactive terminal on the Wirecmd host"), warnings)
@@ -674,7 +719,11 @@ func (d *daemon) executeAuth(ctx context.Context, request daemonRequest, server 
 		if !payload.Token.Expiry.IsZero() {
 			status.ExpiresAt = payload.Token.Expiry.UTC().Format(time.RFC3339)
 		}
-		return resultReply(authEnvelope{OK: true, Auth: status}, warnings)
+		reply := resultReply(authEnvelope{OK: true, Auth: status}, warnings)
+		if beforeFound {
+			reply.Observation = &catalogMetadata{RevokedOAuth: before.Generation}
+		}
+		return reply
 	default:
 		return errorReplyWithWarnings(invocationError("auth_admin_invalid", "invalid auth command", "use login, status, or logout"), warnings)
 	}

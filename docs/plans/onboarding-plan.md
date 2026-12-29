@@ -50,7 +50,8 @@ That completed onboarding milestone introduced no cache, dependency, or
 generic completion framework. The later conventional suffix-help contract is
 defined by [the help metadata plan](help-metadata-plan.md).
 
-Disk configuration may differ from daemon-cached configuration until reload.
+The daemon adopts changed disk configuration on subsequent calls under the
+[automatic synchronization contract](automatic-managed-skills-plan.md).
 Dynamic upstream completion and Bash/Zsh support remain deferred. Fish
 completion remains server-only, and Wirecmd persists no MCP metadata for
 completion.

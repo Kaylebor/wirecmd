@@ -1,6 +1,6 @@
 ---
 name: wirecmd
-description: Discover and compose Wirecmd capabilities from the shell, including trusted workspace configuration, age-backed secrets, focused help, native LSP navigation and pull diagnostics, configured local commands, projected arguments, lossless JSON calls, and transparent OAuth-backed HTTP servers.
+description: Discover and compose local and remote MCP servers, native LSP operations, and configured local commands through Wirecmd's shell interface, with trusted workspace configuration, supported Streamable HTTP OAuth, age-backed and environment secret references, focused help, projected arguments, and lossless JSON calls.
 ---
 
 # Wirecmd
@@ -24,7 +24,8 @@ Normal MCP and LSP calls need `wirecmd daemon run` in a persistent foreground te
 process session. Do not pass it --config; configuration is selected by each
 caller. On Linux, XDG_RUNTIME_DIR must be absolute, private, and same-user;
 macOS can use its validated per-user temporary directory when unset.
-`wirecmd daemon reload` refreshes cached configuration and retires sessions.
+The daemon adopts changed configuration on subsequent calls, retaining
+compatible instances. `wirecmd daemon reload` explicitly retires all sessions.
 Use offline `wirecmd --help daemon`, `--help config`, or `--help auth` before
 guessing administrative syntax. Do not replace a user's daemon without approval.
 
@@ -72,6 +73,42 @@ The optional path defaults to the current directory. A missing approval is the
 recoverable `workspace_untrusted` error (exit 8); no discovered source is
 `config_not_found` (exit 3). These commands remain non-interactive. A server
 named `config` can still be called through `wirecmd mcp config`.
+
+When asked to configure Wirecmd, use the [configuration reference](../../docs/configuration.md)
+and the upstream provider's documented transport, executable, arguments and
+authentication requirements. Choose global or project configuration according
+to the requested reuse and overrides. Add an optional literal `description`
+to MCP, LSP and exec providers to clarify their purpose. An MCP provider can
+also define `tool "EXACT_TOOL_NAME" { description "..."; }` to curate tool
+metadata. These descriptions do not alter the live schema or invocation.
+Check the configuration with `wirecmd --direct mcp` before attempting a live
+MCP call. Use live focused help or the lossless JSON call path when upstream
+usage instructions assume native MCP registration or different argument syntax.
+
+Manage generated capability guidance with `wirecmd --help skill`. Global
+skills advertise global definitions; project skills use the effective trusted
+configuration at the installation directory. If authorized to update a managed
+skill manually, use `wirecmd skill regenerate
+global` or `wirecmd skill regenerate project` from the appropriate directory,
+with the same optional skills directory argument used for installation. Successful
+installations are registered for automatic offline regeneration while the daemon
+runs. Inspect
+status before attempting to overwrite a modified or independently managed skill.
+When authorized to acquire tool metadata, use `wirecmd skill refresh global`
+or `wirecmd skill refresh project` (optionally with a configured MCP server
+name). Subsequent complete discovery updates enabled historical inventories.
+Registered guidance is reconciled automatically. Verify current tools and
+schemas with live discovery. Use `wirecmd skill forget` for the relevant scope
+to explicitly remove and disable observation capture for selected providers.
+
+Providers may declare associated upstream skills. Inspect `wirecmd skill status`
+for the selected scope, and use `wirecmd skill sync` when authorized to acquire
+configured packages. Command sources require explicit `-- NAME` selection and
+run trusted installers in disposable staging without filesystem confinement.
+Registered guidance is reconciled after acquisition. Refer to
+[associated skills](../../docs/plans/associated-skills-plan.md) for configuration.
+Use live Wirecmd schemas to translate upstream examples, including raw JSON
+arguments. Compatibility may be unverified; avoid using known mismatched guidance.
 
 ## Use native LSP navigation and inspection
 
@@ -141,7 +178,6 @@ requires UTF-16 support.
 
 The bare `lsp` form is native help. A configured MCP server named `lsp` remains
 callable through `wirecmd mcp lsp`. Do not assume any language/server catalog,
-initialization options until the accepted follow-up is implemented,
 unsaved-buffer support, mutating operations, or dynamic completion.
 
 ## Configure HTTP values

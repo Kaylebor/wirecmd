@@ -9,15 +9,19 @@ import (
 
 // Exec is a named command with configured arguments and environment.
 type Exec struct {
-	Name  string
-	Stdio Stdio
+	Name        string
+	Skills      map[string]*Skill
+	Description *Description
+	Stdio       Stdio
 	Provenance
 }
 
 // ExecSource is a potentially partial named command layer.
 type ExecSource struct {
-	Name  string
-	Stdio StdioSource
+	Name        string
+	Skills      map[string]*Skill
+	Description *Description
+	Stdio       StdioSource
 	Provenance
 }
 
@@ -41,7 +45,27 @@ func parseExec(file string, node *document.Node) (ExecSource, error) {
 	}
 	p := provenance(file, fmt.Sprintf("%s[%q]", root, name))
 	profile := ExecSource{Name: name, Stdio: StdioSource{Provenance: p}, Provenance: p}
-	if err := parseCommandChildren(file, node.Children, &profile.Stdio, true); err != nil {
+	var commandChildren []*document.Node
+	for _, child := range node.Children {
+		if nodeName(child) == "skill" {
+			if err := addSkill(file, child, p.Path, &profile.Skills); err != nil {
+				return ExecSource{}, err
+			}
+			continue
+		}
+		if nodeName(child) != "description" {
+			commandChildren = append(commandChildren, child)
+			continue
+		}
+		if profile.Description != nil {
+			return ExecSource{}, fmt.Errorf("%s.description: duplicate description", p.Path)
+		}
+		profile.Description, err = parseDescription(file, child, p.Path+".description")
+		if err != nil {
+			return ExecSource{}, err
+		}
+	}
+	if err := parseCommandChildren(file, commandChildren, &profile.Stdio, true); err != nil {
 		return ExecSource{}, err
 	}
 	return profile, nil

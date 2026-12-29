@@ -221,18 +221,40 @@ func (s *Store) Save(identity []byte, record Record) (Record, error) {
 // Delete removes a stored record. found is false when no matching record is
 // present, including when Wirecmd has never created a master key.
 func (s *Store) Delete(identity []byte) (found bool, err error) {
+	found, _, err = s.delete(identity, false)
+	return found, err
+}
+
+// DeleteWithGeneration also returns the removed record's opaque generation,
+// when readable, so callers can invalidate observations of that credential.
+// A damaged record can still be deleted just as with Delete.
+func (s *Store) DeleteWithGeneration(identity []byte) (bool, string, error) {
+	return s.delete(identity, true)
+}
+
+func (s *Store) delete(identity []byte, identify bool) (found bool, generation string, err error) {
 	if err := validIdentity(identity); err != nil {
-		return false, err
+		return false, "", err
 	}
 	key, exists, err := s.masterKey(false)
 	if err != nil || !exists {
-		return false, err
+		return false, "", err
 	}
 	err = s.withLock(func() error {
 		id := opaqueID(key, identity)
+		if identify {
+			if data, exists, readErr := readPrivateFile(s.recordPath(id)); readErr == nil && exists {
+				if record, decodeErr := decryptRecord(key, id, data); decodeErr == nil {
+					generation = record.Generation
+				}
+			}
+		}
 		return removePrivateFile(s.recordPath(id), &found)
 	})
-	return found, err
+	if err != nil || !found {
+		generation = ""
+	}
+	return found, generation, err
 }
 
 // LockAuthorization acquires a non-blocking, cross-process lease for one

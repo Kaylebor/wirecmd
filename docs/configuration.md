@@ -87,10 +87,56 @@ Repeated explicit paths replace discovery and trust evaluation completely:
 wirecmd --config /path/to/base.kdl --config ./local.kdl mcp
 ```
 
-Paths are composed in command-line order, weakest first. After changing an
-effective configuration used by the daemon, run `wirecmd daemon reload`.
+Paths are composed in command-line order, weakest first. The daemon verifies
+and adopts effective configuration changes before subsequent calls, preserving
+compatible retained sessions. `wirecmd daemon reload` deliberately retires all
+sessions. See [automatic synchronization](plans/automatic-managed-skills-plan.md).
 An explicit path may have any filename; only automatic workspace discovery uses
 the `.wirecmd/config.kdl` name.
+
+## Capability descriptions
+
+MCP, LSP and exec definitions accept an optional literal `description` for
+the purpose of the configured provider. MCP definitions also accept a
+description for an individual tool under its exact upstream name.
+
+```kdl
+wirecmd {
+    mcp "remote" {
+        description "Search and manage technical documentation."
+        tool "example_search" {
+            description "Search documentation by keyword."
+        }
+        http "https://example.test/mcp"
+    }
+    lsp "primary" {
+        description "Navigate source code for the example language."
+        selector language-id="example"
+        stdio "example-language-server"
+    }
+    exec "report" {
+        description "Generate the local project report."
+        command "example-report"
+    }
+}
+```
+
+Names and endpoints in the example are illustrative. Descriptions compose as
+scalars with the strongest supplied value and its provenance. Tool descriptions
+compose by case-sensitive name within each MCP provider. Omit a description to
+inherit it, or use `description ""` to clear an inherited description. Each
+`tool` block requires exactly one description. Descriptions accept plain
+strings without secret or template annotations. Keep credentials and sensitive
+endpoint values out of these agent-readable fields.
+
+Managed skill generation uses this metadata to describe configured capabilities.
+Live MCP discovery and help retain their upstream contracts. Descriptions do
+not change provider startup, tool availability, schemas, invocation, or
+execution fingerprints. See the [managed skill commands](plans/managed-skill-generation-plan.md).
+
+MCP, LSP and exec providers can also declare named associated skills. See
+[associated provider skills](plans/associated-skills-plan.md) for source syntax,
+version constraints, composition and explicit synchronization.
 
 ## Project root and scope behavior
 

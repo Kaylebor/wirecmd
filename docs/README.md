@@ -55,6 +55,18 @@ installation, and the first commands to run.
   - [Context templates and LSP initialization options](plans/context-templates-plan.md):
     implemented explicit invocation-path materialization and arbitrary LSP
     initialization JSON.
+  - [Capability descriptions](plans/capability-descriptions-plan.md): optional
+    provider and MCP tool metadata for managed capability discovery.
+  - [Managed skill generation](plans/managed-skill-generation-plan.md): explicit
+    global and project installation of configuration-aware agent skills.
+  - [Observed tool inventories](plans/observed-inventories-plan.md): scoped
+    historical discovery, independent refresh outcomes and private persistence.
+  - [Associated provider skills](plans/associated-skills-plan.md) covers explicit
+    package acquisition, version constraints and retained managed publications.
+  - [Command skill acquisition](plans/command-skill-acquisition-plan.md) covers
+    selected noninteractive installers and staged package import.
+  - [Automatic managed skill synchronization](plans/automatic-managed-skills-plan.md)
+    covers registration, daemon adoption, selective retirement and trust withdrawal.
 - [`notes/`](notes/) contains non-authoritative research, validation evidence,
   and working material. Nothing there becomes a product requirement without
   explicit promotion into an authoritative document.

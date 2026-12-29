@@ -192,8 +192,9 @@ func adminHelpText(group string) string {
   wirecmd daemon reload    retire cached configuration and sessions
 
 Start the daemon in a separate terminal before ordinary calls. Supply --config
-to those calls, not daemon run. Reload lets active calls finish; subsequent
-calls use fresh sessions and configuration. Ctrl-C stops the foreground daemon.
+to those calls, not daemon run. The daemon adopts configuration changes before
+subsequent calls and keeps compatible sessions. Explicit reload lets active calls
+finish and retires all instances. Ctrl-C stops the foreground daemon.
 Linux requires a private, same-user absolute XDG_RUNTIME_DIR. On macOS, an
 unset XDG_RUNTIME_DIR uses the validated per-user temporary directory.
 Only presentation flags are accepted by these administrative commands.
@@ -208,6 +209,7 @@ Only presentation flags are accepted by these administrative commands.
 PATH defaults to the current directory. Trust permits future configuration
 changes below that root. Untrust does not remove trust granted by an ancestor.
 Automatic discovery composes global configuration and trusted workspace files.
+Revocation withdraws intact registered project skill publications.
 Repeated --config PATH on ordinary calls replaces discovery and bypasses trust
 checks; later files override earlier ones. Trust commands do not accept --config
 or --direct. Only presentation flags are accepted.
@@ -265,8 +267,8 @@ Usage:
 
 Invalidates cached configurations and retires retained MCP and LSP sessions
 globally. Active requests finish; later requests create fresh sessions using
-configuration loaded after the reload. It does not watch files or reload only
-one workspace.
+configuration loaded after the reload. Automatic adoption otherwise preserves
+compatible retained sessions and registered skill reconciliation runs in the daemon.
 `
 		}
 	case "config":

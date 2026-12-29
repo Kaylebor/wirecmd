@@ -98,7 +98,7 @@ An explicit empty report kind with a valid items array is accepted as a full
 report. Missing or unknown kinds and unchanged reports are upstream errors.
 The request has no previous result ID or partial-result token. Push diagnostics,
 related-document reports, workspace diagnostics, and cached result IDs are
-outside this operation. The private daemon protocol is 16.
+outside this operation. The diagnostics slice used private daemon protocol 16.
 
 Presentation follows the [output contract](output-plan.md): compact JSON for
 pipes, contextual terminal output by default, and guaranteed machine output

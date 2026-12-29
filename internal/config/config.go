@@ -129,11 +129,14 @@ type OAuth struct {
 
 // Server is a named complete configured capability source.
 type Server struct {
-	Name            string
-	Scope           Scope
-	ScopeProvenance Provenance
-	Stdio           Stdio
-	HTTP            *HTTP
+	Name             string
+	Skills           map[string]*Skill
+	Description      *Description
+	ToolDescriptions map[string]*Description
+	Scope            Scope
+	ScopeProvenance  Provenance
+	Stdio            Stdio
+	HTTP             *HTTP
 	Provenance
 }
 
@@ -184,11 +187,14 @@ type AgeIdentity struct {
 
 // ServerSource is a potentially partial server layer.
 type ServerSource struct {
-	Name            string
-	Scope           *Scope
-	ScopeProvenance Provenance
-	Stdio           *StdioSource
-	HTTP            *HTTPSource
+	Name             string
+	Skills           map[string]*Skill
+	Description      *Description
+	ToolDescriptions map[string]*Description
+	Scope            *Scope
+	ScopeProvenance  Provenance
+	Stdio            *StdioSource
+	HTTP             *HTTPSource
 	Provenance
 }
 
@@ -197,6 +203,8 @@ type ServerSource struct {
 // effective workspace definitions rather than exposing a name as an argument.
 type LSP struct {
 	Name                       string
+	Skills                     map[string]*Skill
+	Description                *Description
 	Scope                      Scope
 	ScopeProvenance            Provenance
 	ImplementationID           string
@@ -210,6 +218,8 @@ type LSP struct {
 // LSPSource is a potentially partial language-server layer.
 type LSPSource struct {
 	Name                       string
+	Skills                     map[string]*Skill
+	Description                *Description
 	Scope                      *Scope
 	ScopeProvenance            Provenance
 	ImplementationID           *string
@@ -311,6 +321,40 @@ func Load(path string) (*Source, error) {
 	return source, nil
 }
 
+// LoadRegular parses an ordinary file without blocking on a FIFO substituted
+// before open. Explicit and global configuration can use symlinked regular
+// files, but the descriptor must still identify the current path.
+func LoadRegular(path string) (*Source, error) {
+	expected, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("load configuration %q: %w", path, err)
+	}
+	if !expected.Mode().IsRegular() {
+		return nil, fmt.Errorf("load configuration %q: expected a regular file", path)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, fmt.Errorf("load configuration %q: %w", path, err)
+	}
+	defer f.Close()
+	actual, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("load configuration %q: %w", path, err)
+	}
+	current, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("load configuration %q: %w", path, err)
+	}
+	if !actual.Mode().IsRegular() || !os.SameFile(expected, actual) || !os.SameFile(current, actual) {
+		return nil, fmt.Errorf("load configuration %q: file changed during open", path)
+	}
+	source, err := Parse(path, f)
+	if err != nil {
+		return nil, fmt.Errorf("load configuration %q: %w", path, err)
+	}
+	return source, nil
+}
+
 // LoadDiscovered safely loads one automatically discovered workspace source.
 // It rejects symlinks and pathname replacement while retaining the opened file
 // descriptor used for parsing.
@@ -374,6 +418,16 @@ func LoadEffectiveDiscovered(paths []string) (*Config, error) {
 // source list to distinguish the nearest workspace declaration from weaker
 // roots without reopening configuration files.
 func LoadEffectiveSources(paths []string, discovered bool) (*Config, []*Source, error) {
+	return loadEffectiveSources(paths, discovered, Load)
+}
+
+// LoadEffectiveRegularSources is for daemon and offline administration paths
+// that must never wait for a stream of configuration input.
+func LoadEffectiveRegularSources(paths []string, discovered bool) (*Config, []*Source, error) {
+	return loadEffectiveSources(paths, discovered, LoadRegular)
+}
+
+func loadEffectiveSources(paths []string, discovered bool, load func(string) (*Source, error)) (*Config, []*Source, error) {
 	if len(paths) == 0 {
 		return nil, nil, fmt.Errorf("configuration: at least one config file is required")
 	}
@@ -385,7 +439,7 @@ func LoadEffectiveSources(paths []string, discovered bool) (*Config, []*Source, 
 		if discovered && filepath.Base(path) == "config.kdl" && filepath.Base(filepath.Dir(path)) == ".wirecmd" {
 			source, err = LoadDiscovered(path)
 		} else {
-			source, err = Load(path)
+			source, err = load(path)
 		}
 		if err != nil {
 			return nil, nil, err
@@ -452,6 +506,16 @@ func Compose(sources ...*Source) (*Config, error) {
 
 			server := &config.Servers[index]
 			server.Provenance = partial.Provenance
+			composeSkills(&server.Skills, partial.Skills)
+			if partial.Description != nil {
+				server.Description = partial.Description
+			}
+			for name, description := range partial.ToolDescriptions {
+				if server.ToolDescriptions == nil {
+					server.ToolDescriptions = make(map[string]*Description)
+				}
+				server.ToolDescriptions[name] = description
+			}
 			if partial.Scope != nil {
 				server.Scope = *partial.Scope
 				server.ScopeProvenance = partial.ScopeProvenance
@@ -487,6 +551,10 @@ func Compose(sources ...*Source) (*Config, error) {
 			}
 			profile := &config.Execs[index]
 			profile.Provenance = partial.Provenance
+			composeSkills(&profile.Skills, partial.Skills)
+			if partial.Description != nil {
+				profile.Description = partial.Description
+			}
 			composeStdio(&profile.Stdio, &partial.Stdio)
 		}
 
@@ -503,6 +571,10 @@ func Compose(sources ...*Source) (*Config, error) {
 
 			lsp := &config.LSPs[index]
 			lsp.Provenance = partial.Provenance
+			composeSkills(&lsp.Skills, partial.Skills)
+			if partial.Description != nil {
+				lsp.Description = partial.Description
+			}
 			if partial.Scope != nil {
 				lsp.Scope = *partial.Scope
 				lsp.ScopeProvenance = partial.ScopeProvenance
@@ -541,6 +613,21 @@ func Compose(sources ...*Source) (*Config, error) {
 		}
 	}
 
+	for _, server := range config.Servers {
+		if err := validateSkills(server.Skills); err != nil {
+			return nil, err
+		}
+	}
+	for _, lsp := range config.LSPs {
+		if err := validateSkills(lsp.Skills); err != nil {
+			return nil, err
+		}
+	}
+	for _, profile := range config.Execs {
+		if err := validateSkills(profile.Skills); err != nil {
+			return nil, err
+		}
+	}
 	if err := validate(config); err != nil {
 		return nil, err
 	}
@@ -1065,6 +1152,30 @@ func parseServer(file string, node *document.Node) (ServerSource, error) {
 
 	for _, child := range node.Children {
 		switch nodeName(child) {
+		case "skill":
+			if err := addSkill(file, child, path, &server.Skills); err != nil {
+				return ServerSource{}, err
+			}
+		case "description":
+			if server.Description != nil {
+				return ServerSource{}, fmt.Errorf("%s.description: duplicate description", path)
+			}
+			server.Description, err = parseDescription(file, child, path+".description")
+			if err != nil {
+				return ServerSource{}, err
+			}
+		case "tool":
+			name, description, err := parseToolDescription(file, child, path)
+			if err != nil {
+				return ServerSource{}, err
+			}
+			if server.ToolDescriptions == nil {
+				server.ToolDescriptions = make(map[string]*Description)
+			}
+			if _, exists := server.ToolDescriptions[name]; exists {
+				return ServerSource{}, fmt.Errorf("%s.tool[%q]: duplicate tool", path, name)
+			}
+			server.ToolDescriptions[name] = description
 		case "scope":
 			if server.Scope != nil {
 				return ServerSource{}, fmt.Errorf("%s.scope: duplicate scope", path)
@@ -1129,6 +1240,18 @@ func parseLSP(file string, node *document.Node) (LSPSource, error) {
 
 	for _, child := range node.Children {
 		switch nodeName(child) {
+		case "skill":
+			if err := addSkill(file, child, path, &lsp.Skills); err != nil {
+				return LSPSource{}, err
+			}
+		case "description":
+			if lsp.Description != nil {
+				return LSPSource{}, fmt.Errorf("%s.description: duplicate description", path)
+			}
+			lsp.Description, err = parseDescription(file, child, path+".description")
+			if err != nil {
+				return LSPSource{}, err
+			}
 		case "scope":
 			if lsp.Scope != nil {
 				return LSPSource{}, fmt.Errorf("%s.scope: duplicate scope", path)

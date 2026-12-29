@@ -81,11 +81,13 @@ ownership or symlink replacement, and use advisory locking plus atomic writes.
 ## Daemon and reload behavior
 
 Discovery and trust evaluation happen in the CLI. The daemon receives the
-resulting absolute ordered paths and does not independently discover files or
-consult the trust registry. Discovered paths participate in the existing
-provenance, effective-configuration fingerprint, and cache identity. Wirecmd
-does not watch configuration files; after a file or trust change, run
-`wirecmd daemon reload` before relying on a daemon-backed call.
+resulting absolute ordered paths and verifies fresh configuration before
+adoption. For matching configuration and state namespaces it also verifies
+fresh trusted discovery. Retained sessions are reconciled selectively when
+compatible startup identity or context ownership changes. An explicit reload
+still retires all retained sessions. Registered skills and trust changes trigger
+offline background reconciliation under the
+[automatic synchronization contract](automatic-managed-skills-plan.md).
 
 ## Acceptance criteria
 

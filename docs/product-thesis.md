@@ -90,11 +90,12 @@ they must not create a separate runtime or make the generic path incomplete.
 
 ## Interaction principles
 
-### Pull, do not inject
+### Progressive capability disclosure
 
-An agent begins with a small universal Skill and a stable discovery convention.
-It asks for available providers, capabilities, or schemas only when needed.
-Large inventories are not assumed to be present in the harness context.
+Configuration-aware agent skills proactively advertise relevant providers and
+concise tool inventories. The agent can inspect current upstream capabilities,
+detailed schemas and extended guidance when needed. Optimize the total context
+and discovery cost of reliable capability selection and invocation.
 
 ### Compose through the shell
 

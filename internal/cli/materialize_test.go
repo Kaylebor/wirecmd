@@ -15,6 +15,27 @@ func templateValue(text string) config.Value {
 	return config.Value{Kind: config.ValueTemplate, Text: text}
 }
 
+func TestCapabilityDescriptionsDoNotChangeFingerprints(t *testing.T) {
+	server := config.Server{Name: "remote", Scope: config.ScopeGlobal, HTTP: &config.HTTP{Endpoint: literalValue("https://example.test/mcp")}}
+	lsp := config.LSP{Name: "language", Scope: config.ScopeWorkspace, Stdio: config.Stdio{Command: literalValue("example-lsp")}}
+	base := &config.Config{Servers: []config.Server{server}, LSPs: []config.LSP{lsp}}
+
+	server.Description = &config.Description{Text: "Documentation"}
+	server.ToolDescriptions = map[string]*config.Description{"search": {Text: "Search documentation"}}
+	lsp.Description = &config.Description{Text: "Navigate source code"}
+	described := &config.Config{Servers: []config.Server{server}, LSPs: []config.LSP{lsp}}
+
+	if configFingerprint(base) != configFingerprint(described) {
+		t.Fatal("descriptions changed the daemon configuration fingerprint")
+	}
+	if serverExecutionFingerprint(base.Servers[0], nil, "/workspace", base.Secrets) != serverExecutionFingerprint(server, nil, "/workspace", described.Secrets) {
+		t.Fatal("descriptions changed the MCP execution fingerprint")
+	}
+	if lspExecutionFingerprint(base.LSPs[0], nil, "/workspace") != lspExecutionFingerprint(lsp, nil, "/workspace") {
+		t.Fatal("descriptions changed the LSP execution fingerprint")
+	}
+}
+
 func TestMaterializeServerExpandsEveryProviderInput(t *testing.T) {
 	secret := templateValue("client-${wirecmd.cwd}")
 	server := config.Server{

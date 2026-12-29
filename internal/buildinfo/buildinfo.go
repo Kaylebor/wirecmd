@@ -1,7 +1,11 @@
 // Package buildinfo reports the version embedded in the Wirecmd executable.
 package buildinfo
 
-import "runtime/debug"
+import (
+	"regexp"
+	"runtime/debug"
+	"strings"
+)
 
 const developmentVersion = "dev"
 
@@ -12,6 +16,34 @@ var readBuildInfo = debug.ReadBuildInfo
 func Version() string {
 	info, ok := readBuildInfo()
 	return version(info, ok)
+}
+
+var pseudoRevision = regexp.MustCompile(`[.-][0-9]{14}-([0-9a-f]{12})$`)
+
+// DocumentationRef selects the corresponding repository tag or commit when
+// build information provides one. Unversioned builds without a VCS revision
+// can only refer to the current documentation on main.
+func DocumentationRef() string {
+	info, ok := readBuildInfo()
+	return documentationRef(info, ok)
+}
+
+func documentationRef(info *debug.BuildInfo, ok bool) string {
+	if version := version(info, ok); version != developmentVersion {
+		ref, _, _ := strings.Cut(version, "+")
+		if match := pseudoRevision.FindStringSubmatch(ref); match != nil {
+			return match[1]
+		}
+		return ref
+	}
+	if ok && info != nil {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" && setting.Value != "" {
+				return setting.Value
+			}
+		}
+	}
+	return "main"
 }
 
 func version(info *debug.BuildInfo, ok bool) string {

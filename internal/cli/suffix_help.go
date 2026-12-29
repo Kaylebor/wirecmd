@@ -18,6 +18,9 @@ func normalizeTrailingHelp(positionals []string, opts options) ([]string, option
 	if last != "--help" && last != "-h" {
 		return positionals, opts, nil, false
 	}
+	if len(positionals) == 5 && positionals[0] == "skill" && (positionals[1] == "refresh" || positionals[1] == "forget") && positionals[3] == "--" {
+		return positionals, opts, nil, false
+	}
 
 	if positionals[0] == "mcp" {
 		// In `mcp -- --help`, the final token is the explicitly escaped
@@ -81,7 +84,7 @@ func normalizeTrailingHelp(positionals []string, opts options) ([]string, option
 
 func isNativeHelpGroup(group string) bool {
 	switch group {
-	case "daemon", "config", "auth", "lsp":
+	case "daemon", "config", "auth", "lsp", "skill":
 		return true
 	default:
 		return false

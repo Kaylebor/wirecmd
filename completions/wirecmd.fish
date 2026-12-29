@@ -14,6 +14,7 @@ function __wirecmd_candidates
     set -l help 0
     set -l input 0
     set -l restricted 0
+    set -l has_config 0
     set -l help_separator 0
 
     for word in $words
@@ -37,9 +38,11 @@ function __wirecmd_candidates
             case --config -config
                 set pending config
                 set restricted 1
+                set has_config 1
             case '--config=*' '-config=*'
                 set -a configs "$word"
                 set restricted 1
+                set has_config 1
             case --format -format --color -color --colour -colour --json -json
                 set pending (string replace -r '^-+' '' -- "$word")
                 if test "$pending" = json
@@ -105,6 +108,9 @@ function __wirecmd_candidates
             if test $restricted -eq 0
                 printf '%b\n' 'daemon\tDaemon administration' 'config\tWorkspace trust'
             end
+            if test $has_config -eq 0
+                printf '%b\n' 'skill\tManage Wirecmd skills'
+            end
             printf '%b\n' 'lsp\tNative LSP navigation and inspection'
             printf '%b\n' 'mcp\tConfigured MCP capabilities'
             printf '%b\n' 'exec\tRun a configured local command'
@@ -139,6 +145,18 @@ function __wirecmd_candidates
                 __fish_complete_directories "$current"
             else if test (count $positionals) -eq 3; and test "$positionals[2]" = trust; and test "$positionals[3]" = status
                 __fish_complete_directories "$current"
+            end
+        case skill
+            if test $has_config -eq 1
+                return
+            end
+            if test (count $positionals) -eq 1
+                printf '%s\n' refresh
+                if test $restricted -eq 0
+                    printf '%s\n' install regenerate status forget sync remove
+                end
+            else if test (count $positionals) -eq 2; and contains -- "$positionals[2]" install regenerate status refresh forget sync remove
+                printf '%s\n' global project
             end
         case lsp
             if test (count $positionals) -eq 1

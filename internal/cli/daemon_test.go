@@ -730,7 +730,7 @@ func TestDaemonProjectedErrorsRedactSecretsAndUsePrivateSchema(t *testing.T) {
 	}
 }
 
-func TestDaemonConfigMismatchAndSecretIsolation(t *testing.T) {
+func TestDaemonAutomaticallyAdoptsChangedExecutionAndPreservesSecretIsolation(t *testing.T) {
 	t.Setenv("GO_WIRECMD_HELPER", "1")
 	runtime := testRuntimeDirectory(t)
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
@@ -744,16 +744,15 @@ func TestDaemonConfigMismatchAndSecretIsolation(t *testing.T) {
 		t.Fatalf("initial daemon secret: code=%d stderr=%q output=%s", code, stderr, output)
 	}
 
-	// The client sees the updated file, but the daemon does not apply it until
-	// reload and must not silently execute a changed selected server.
+	// A fresh request adopts the changed provider before executing it.
 	writeSource(t, path, helperSource(`arg "changed"`))
 	code, output, stderr = invoke(t, []string{"--config", path, "helper"})
-	if code != exitConfiguration || !strings.Contains(stderr, "daemon reload") || decodeOutput(t, output)["error"].(map[string]any)["code"] != "config_mismatch" {
-		t.Fatalf("changed execution mismatch: code=%d stderr=%q output=%s", code, stderr, output)
+	if code != exitOK || stderr != "" || strings.Contains(output, "initial-secret") {
+		t.Fatalf("changed execution adoption: code=%d stderr=%q output=%s", code, stderr, output)
 	}
 }
 
-func TestDaemonWarnsButRunsWhenUnusedAgeIdentityChanges(t *testing.T) {
+func TestDaemonReusesWhenUnusedAgeIdentityChanges(t *testing.T) {
 	t.Setenv("GO_WIRECMD_HELPER", "1")
 	t.Setenv("XDG_RUNTIME_DIR", testRuntimeDirectory(t))
 	startTestDaemon(t)
@@ -770,12 +769,12 @@ func TestDaemonWarnsButRunsWhenUnusedAgeIdentityChanges(t *testing.T) {
 
 	writeSource(t, path, source(filepath.Join(directory, "second.identity")))
 	code, output, stderr = invoke(t, []string{"--config", path, "helper"})
-	if code != exitOK || !strings.Contains(stderr, "configuration differs from the daemon cache") {
+	if code != exitOK || stderr != "" {
 		t.Fatalf("unused identity change: code=%d stderr=%q output=%s", code, stderr, output)
 	}
 }
 
-func TestDaemonRejectsMovedRelativeRootWithoutReload(t *testing.T) {
+func TestDaemonAdoptsMovedRelativeRootWithoutReload(t *testing.T) {
 	t.Setenv("GO_WIRECMD_HELPER", "1")
 	runtime := testRuntimeDirectory(t)
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
@@ -801,8 +800,8 @@ func TestDaemonRejectsMovedRelativeRootWithoutReload(t *testing.T) {
 	writeSource(t, base, helperSource(""))
 	writeSource(t, local, "wirecmd {\nroot \".\"\n}\n")
 	code, output, stderr = invoke(t, []string{"--config", base, "--config", local, "helper", "working_directory"})
-	if code != exitConfiguration || !strings.Contains(stderr, "daemon reload") || decodeOutput(t, output)["error"].(map[string]any)["code"] != "config_mismatch" {
-		t.Fatalf("moved root must not execute cached workspace: code=%d stderr=%q output=%s", code, stderr, output)
+	if code != exitOK || stderr != "" || callCWD(t, output) != canonicalPath(localDirectory) {
+		t.Fatalf("moved root must use current workspace: code=%d stderr=%q output=%s", code, stderr, output)
 	}
 }
 
