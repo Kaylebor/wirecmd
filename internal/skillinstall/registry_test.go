@@ -18,7 +18,7 @@ func TestRegistrationLifecycle(t *testing.T) {
 	if _, err := os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("read created state")
 	}
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	r := Registration{Scope: "project", Base: base, Directory: ".agents/skills", GlobalConfig: filepath.Join(base, "config.kdl"), TrustedBoundary: base}
 	unlock, err := LockRegistration(r, true)
 	if err != nil {
@@ -47,7 +47,7 @@ func TestRegistrationLifecycle(t *testing.T) {
 
 func TestRegistrationConcurrent(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
@@ -124,7 +124,7 @@ func TestRegistrationRejectsUnsafeState(t *testing.T) {
 }
 
 func TestRemoveManagedOnly(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	target := filepath.Join(".agents", "skills", "wirecmd")
 	if state, err := Publish(base, target, []byte("original"), false); err != nil || state != "current" {
 		t.Fatalf("publish: %s %v", state, err)

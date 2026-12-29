@@ -229,7 +229,7 @@ func TestDaemonAdoptionNearestRootDeclarationChangesWithSameComposedRoot(t *test
 		t.Fatal(err)
 	}
 	stale := daemonRequestFromConfig(request{operation: listServers}, before, source)
-	if code, out, errOut := invoke(t, []string{"helper", "working_directory"}); code != exitOK || errOut != "" || callCWD(t, out) != declared {
+	if code, out, errOut := invoke(t, []string{"helper", "working_directory"}); code != exitOK || errOut != "" || canonicalPath(callCWD(t, out)) != declared {
 		t.Fatalf("before %d %s %s", code, out, errOut)
 	}
 	writeSource(t, workspaceConfig, "wirecmd { git-root #false; }")
@@ -243,7 +243,7 @@ func TestDaemonAdoptionNearestRootDeclarationChangesWithSameComposedRoot(t *test
 	if _, _, appErr := d.adoptDaemonConfig(context.Background(), stale, d.currentGeneration()); appErr == nil || appErr.code != "config_mismatch" {
 		t.Fatalf("stale nearest root accepted: %#v", appErr)
 	}
-	if code, out, errOut := invoke(t, []string{"helper", "working_directory"}); code != exitOK || errOut != "" || callCWD(t, out) != canonicalPath(workspace) {
+	if code, out, errOut := invoke(t, []string{"helper", "working_directory"}); code != exitOK || errOut != "" || canonicalPath(callCWD(t, out)) != canonicalPath(workspace) {
 		t.Fatalf("after %d %s %s", code, out, errOut)
 	}
 }

@@ -12,11 +12,35 @@ import (
 const initialSkill = "---\nname: example\ndescription: Example skill\nmetadata:\n  version: \"1\"\n---\n# Original\n"
 const updatedSkill = "---\nname: example\ndescription: Updated skill\nmetadata:\n  version: \"2\"\n---\n# Updated\n"
 
+func canonicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestRejectNoncanonicalBase(t *testing.T) {
+	base, source, owner := setup(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(base, alias); err != nil {
+		t.Fatal(err)
+	}
+	owner.Anchor = alias
+	if _, err := Publish(alias, ".agents/skills", owner, source, Package{}); err == nil {
+		t.Fatal("accepted symlink base")
+	}
+	if _, err := os.Stat(filepath.Join(base, ".agents")); !os.IsNotExist(err) {
+		t.Fatal("noncanonical base created directories")
+	}
+}
+
 func setup(t *testing.T) (string, string, Owner) {
 	t.Helper()
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(t.TempDir(), "state"))
-	source := t.TempDir()
+	source := canonicalTempDir(t)
 	if err := os.Mkdir(filepath.Join(source, "scripts"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +247,7 @@ func TestRemoveNamed(t *testing.T) {
 
 func TestStateHomeResolution(t *testing.T) {
 	base, source, owner := setup(t)
-	stateParent := t.TempDir()
+	stateParent := canonicalTempDir(t)
 	link := filepath.Join(t.TempDir(), "alias")
 	if err := os.Symlink(stateParent, link); err != nil {
 		t.Fatal(err)

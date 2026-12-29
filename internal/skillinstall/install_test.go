@@ -11,8 +11,31 @@ import (
 
 const skillDir = ".agents/skills/wirecmd"
 
+func canonicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestRejectNoncanonicalBase(t *testing.T) {
+	base := canonicalTempDir(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(base, alias); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Publish(alias, skillDir, []byte("skill"), false); err == nil {
+		t.Fatal("accepted symlink base")
+	}
+	if _, err := os.Stat(filepath.Join(base, ".agents")); !os.IsNotExist(err) {
+		t.Fatal("noncanonical base created directories")
+	}
+}
+
 func TestLifecycle(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	first, second := []byte("# First\n"), []byte("# Second\n")
 	check := func(want string, content []byte) {
 		t.Helper()
@@ -76,7 +99,7 @@ func TestLifecycle(t *testing.T) {
 }
 
 func TestUnsafePaths(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	outside := t.TempDir()
 	for _, dir := range []string{"../escape", "/absolute", ".", "a/../b", "a//b"} {
 		if _, err := Publish(base, dir, nil, false); err == nil {
@@ -114,7 +137,7 @@ func TestUnsafePaths(t *testing.T) {
 }
 
 func TestPreserveOtherFiles(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	dir := filepath.Join(base, skillDir)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -153,7 +176,7 @@ func TestPreserveOtherFiles(t *testing.T) {
 }
 
 func TestPrivateCreationModes(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	got, err := Publish(base, skillDir, []byte("private"), false)
 	if err != nil || got != "current" {
 		t.Fatalf("%q %v", got, err)
@@ -170,7 +193,7 @@ func TestPrivateCreationModes(t *testing.T) {
 }
 
 func TestConcurrentPublish(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
@@ -194,7 +217,7 @@ func TestConcurrentPublish(t *testing.T) {
 }
 
 func TestDifferentAnchorRefused(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	first, second := []byte("first"), []byte("second")
 	if got, err := Publish(base, skillDir, first, false); err != nil || got != "current" {
 		t.Fatalf("Publish = %q, %v", got, err)
@@ -215,7 +238,7 @@ func TestDifferentAnchorRefused(t *testing.T) {
 }
 
 func TestConcurrentInspectAndPublish(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalTempDir(t)
 	otherBase := filepath.Join(base, ".agents")
 	if got, err := Publish(base, skillDir, []byte("first"), false); err != nil || got != "current" {
 		t.Fatalf("Publish = %q, %v", got, err)

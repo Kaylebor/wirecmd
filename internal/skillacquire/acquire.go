@@ -247,6 +247,17 @@ func acquireGit(ctx context.Context, source config.SkillSource) (snap Snapshot, 
 			cleanup()
 		}
 	}()
+	// TMPDIR may be relative or have symlink ancestors, such as /var on macOS.
+	// Publication requires a canonical source path.
+	abs, err := filepath.Abs(temp)
+	if err != nil {
+		return Snapshot{}, errors.New("cannot resolve Git skill staging directory")
+	}
+	canonical, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return Snapshot{}, errors.New("cannot resolve Git skill staging directory")
+	}
+	temp = canonical
 	repo := filepath.Join(temp, "repo")
 	if err := gitCommand(ctx, temp, "init", "--bare", "--quiet", repo).Run(); err != nil {
 		return Snapshot{}, errors.New("cannot initialize Git skill staging repository")

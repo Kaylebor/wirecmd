@@ -18,11 +18,7 @@ func TestSkillInventoryRefreshAndRegenerate(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			_, state := discoveryEnvironment(t)
-			runtimeDir := filepath.Join(t.TempDir(), "runtime")
-			if err := os.Mkdir(runtimeDir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+			t.Setenv("XDG_RUNTIME_DIR", testRuntimeDirectory(t))
 			t.Setenv("GO_WIRECMD_HELPER", "1")
 			project := t.TempDir()
 			t.Chdir(project)

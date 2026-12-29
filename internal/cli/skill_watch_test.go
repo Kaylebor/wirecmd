@@ -231,7 +231,7 @@ func TestPinnedProjectSkillRegistersWithoutAcquisition(t *testing.T) {
 	if sourceErr != nil {
 		t.Fatal(sourceErr)
 	}
-	packageDir := t.TempDir()
+	packageDir := canonicalPath(t.TempDir())
 	writeSkillConfig(t, filepath.Join(packageDir, "SKILL.md"), "---\nname: guide\ndescription: Pinned guide\n---\n")
 	owner := skillpackages.Owner{Scope: "project", Anchor: project, Family: "exec", Provider: "tool", Name: "guide"}
 	if status, err := skillpackages.Publish(project, ".agents/skills", owner, packageDir, skillpackages.Package{SourceID: id, Revision: pin}); err != nil || status.State != "current" {

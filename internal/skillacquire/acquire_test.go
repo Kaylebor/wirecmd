@@ -21,8 +21,12 @@ func TestLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Directory != dir {
-		t.Fatalf("directory = %s", snap.Directory)
+	want, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Directory != want {
+		t.Fatalf("directory = %s; want %s", snap.Directory, want)
 	}
 	snap.Cleanup()
 	if _, err := os.Stat(dir); err != nil {
@@ -66,6 +70,13 @@ func TestGit(t *testing.T) {
 	write("skills/example/SKILL.md", "second", 0600)
 	run("add", ".")
 	run("commit", "-m", "second")
+	// Exercise the symlinked temporary root used by macOS, even on Linux.
+	stagingRoot := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "tmp-alias")
+	if err := os.Symlink(stagingRoot, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", alias)
 	source := config.SkillSource{Kind: config.SkillGit, Location: "repo", Path: "skills/example", Ref: first, Provenance: config.Provenance{File: filepath.Join(root, "config.kdl")}}
 	snap, err := Acquire(context.Background(), source)
 	if err != nil {
@@ -73,6 +84,10 @@ func TestGit(t *testing.T) {
 	}
 	if snap.Revision != first {
 		t.Fatalf("revision = %s", snap.Revision)
+	}
+	canonical, err := filepath.EvalSymlinks(snap.Directory)
+	if err != nil || snap.Directory != canonical || !filepath.IsAbs(snap.Directory) {
+		t.Fatalf("noncanonical staging directory = %s, %v", snap.Directory, err)
 	}
 	data, err := os.ReadFile(filepath.Join(snap.Directory, "SKILL.md"))
 	if err != nil || string(data) != "first" {
