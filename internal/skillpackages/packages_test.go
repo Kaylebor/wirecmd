@@ -72,7 +72,7 @@ func TestLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(dest)); !os.IsNotExist(err) {
 		t.Fatal("inspect created directory")
 	}
-	first := Package{SourceID: "opaque", Revision: "one", Version: "1", Description: "Example skill"}
+	first := Package{SourceID: "opaque", Revision: "one", Version: "1", Description: "Example skill", GuidanceVersion: GuidanceVersion}
 	if s, err := Publish(base, rel, owner, source, first); err != nil || s.State != "current" {
 		t.Fatalf("publish = %+v %v", s, err)
 	}
@@ -83,6 +83,17 @@ func TestLifecycle(t *testing.T) {
 	old, err := os.Readlink(dest)
 	if err != nil {
 		t.Fatal(err)
+	}
+	sourceData, err := os.ReadFile(filepath.Join(source, "SKILL.md"))
+	if err != nil || string(sourceData) != initialSkill {
+		t.Fatal("publication changed the source skill")
+	}
+	oldSkill, err := os.ReadFile(filepath.Join(old, "SKILL.md"))
+	frontmatter, body, _ := strings.Cut(initialSkill, "# Original")
+	if err != nil || !strings.HasPrefix(string(oldSkill), frontmatter+"\n**Wirecmd usage.**") ||
+		!strings.HasSuffix(string(oldSkill), "# Original"+body) ||
+		!strings.Contains(string(oldSkill), "wirecmd --help mcp SERVER tool TOOL") {
+		t.Fatalf("published skill missing usage note or original frontmatter: %s (%v)", oldSkill, err)
 	}
 	info, err := os.Stat(filepath.Join(old, "scripts/run"))
 	if err != nil || info.Mode().Perm()&0100 == 0 || info.Mode().Perm()&0077 != 0 {
@@ -95,7 +106,7 @@ func TestLifecycle(t *testing.T) {
 	if s, err := Publish(base, rel, owner, source, second); err != nil || s.State != "current" {
 		t.Fatalf("update = %+v %v", s, err)
 	}
-	if data, err := os.ReadFile(filepath.Join(old, "SKILL.md")); err != nil || string(data) != initialSkill {
+	if data, err := os.ReadFile(filepath.Join(old, "SKILL.md")); err != nil || string(data) != string(oldSkill) {
 		t.Fatal("old revision not retained")
 	}
 	check("current")

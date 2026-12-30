@@ -94,6 +94,104 @@ sessions. See [automatic synchronization](plans/automatic-managed-skills-plan.md
 An explicit path may have any filename; only automatic workspace discovery uses
 the `.wirecmd/config.kdl` name.
 
+## Skill selection hint
+
+If you want agents to discover an existing SQL provider named `dbhub`, add a
+`description` inside its existing `mcp "dbhub"` block. Add
+`skill-selection-hint` directly under `wirecmd` if you also want to describe
+when to choose Wirecmd in this environment. Merge this example into your
+configuration and keep the provider's existing transport and credentials.
+
+```kdl
+wirecmd {
+    skill-selection-hint "Use Wirecmd for internal SQL. Use host git and gh for repository work."
+    mcp "dbhub" {
+        description "Query approved SQL databases"
+        tool "execute_sql" {
+            description "Run a SQL query against the configured database."
+        }
+    }
+}
+```
+
+The hint applies to the whole skill and takes effect once you set it. Each
+provider's purpose comes from its own [description](#capability-descriptions).
+When this metadata fits the description budget, the generated frontmatter
+includes both the hint and `MCP dbhub: Query approved SQL databases.` The
+provider purpose is also available in the generated inventory.
+
+Use `tool "NAME" { description "…" }` inside an MCP provider for a short
+description of a specific tool. Use the exact name from `wirecmd mcp dbhub`,
+which may differ from the example. This declares the tool in the generated
+inventory even before a catalog refresh. After refresh, a nonempty configured
+description takes precedence over the observed description in that inventory.
+The frontmatter can include the qualified tool name `dbhub/execute_sql` when
+space permits. The tool description text appears in the skill body.
+
+For provider-specific workflows, examples, or recovery steps, associate a skill
+package with the provider. DBHub publishes a
+[first-party query skill](https://github.com/bytebase/dbhub/blob/v2.9.0/skills/dbhub/SKILL.md).
+To use the package from DBHub v2.9.0, add this inside your existing `mcp "dbhub"`
+block:
+
+```kdl
+skill "dbhub" {
+    git "https://github.com/bytebase/dbhub.git" {
+        ref "v2.9.0"
+        path "skills/dbhub"
+    }
+}
+```
+
+Run `wirecmd skill sync project -- dbhub` from the trusted workspace, or use
+`global` for a global association. Choose an upstream skill revision
+appropriate to your deployment. The managed copy includes a short Wirecmd usage
+note that identifies the configured provider and points to live schema help.
+An in-place `reference` keeps its own body.
+
+For providers without an upstream package, or when you need site-specific
+workflows, author your own. This is a separate example inside the same
+`mcp "dbhub"` block:
+
+```kdl
+skill "dbhub-guide" {
+    local "skills/dbhub-guide"
+}
+```
+
+The path is relative to the declaring config file. Give the package a
+`SKILL.md` with its own name and description, then publish it with
+`wirecmd skill sync project -- dbhub-guide` from the trusted workspace, or use
+`global` for a global association. Harnesses that discover the published
+package can surface its description independently. A stronger config layer
+can replace an inherited source or remove the association with
+`skill "dbhub-guide" #false`.
+See [associated provider skills](plans/associated-skills-plan.md).
+
+The global skill uses the global hint. A trusted workspace can inherit it,
+replace it, or clear it with `skill-selection-hint ""`. The hint accepts literal
+single-line text without control or formatting characters and is limited to 160
+Unicode characters after trimming leading and trailing whitespace. The hint
+follows the bundled guidance and precedes provider and tool metadata in the
+1,024-character description.
+
+After editing configuration, run `wirecmd skill regenerate global` for an
+existing global installation, or `wirecmd skill regenerate project` from the
+project installation directory. Pass the original skills directory if you used a
+custom destination. A running daemon can also refresh registered installations.
+
+To check what a caller can see, inspect the generated `SKILL.md` frontmatter
+and, where your harness supports it, inspect the initial skill inventory in a
+fresh session. Codex CLI 0.172.0-alpha.2 showed the hint in its diagnostic
+prompt when skill descriptions were enabled. That check measured prompt
+visibility. Actual model-driven selection and Cursor visibility are unverified.
+
+Keep credentials out of the hint. Put detailed routing and recovery instructions
+in `LOCAL.md` beside `SKILL.md`. For example, document when to use the harness's
+browser tools for a signed-in session and what to check if the SQL provider is
+unavailable. The generated skill directs the agent to read the companion after
+loading the skill.
+
 ## Capability descriptions
 
 MCP, LSP and exec definitions accept an optional literal `description` for

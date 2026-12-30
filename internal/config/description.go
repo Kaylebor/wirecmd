@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/njreid/gokdl2/document"
 )
@@ -20,6 +22,25 @@ func parseDescription(file string, node *document.Node, path string) (*Descripti
 		return nil, err
 	}
 	return &Description{Text: text, Provenance: provenance(file, path)}, nil
+}
+
+func parseSkillSelectionHint(file string, node *document.Node) (*Description, error) {
+	const path = "wirecmd.skill-selection-hint"
+	const maxLength = 160
+	hint, err := parseDescription(file, node, path)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range hint.Text {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return nil, fmt.Errorf("%s: expected single-line text without control or formatting characters", path)
+		}
+	}
+	hint.Text = strings.TrimSpace(hint.Text)
+	if utf8.RuneCountInString(hint.Text) > maxLength {
+		return nil, fmt.Errorf("%s: expected at most %d characters", path, maxLength)
+	}
+	return hint, nil
 }
 
 func parseToolDescription(file string, node *document.Node, serverPath string) (string, *Description, error) {

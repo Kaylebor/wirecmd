@@ -1089,3 +1089,35 @@ func sameStrings(got, want []string) bool {
 	}
 	return true
 }
+
+func TestParseSkillSelectionHint(t *testing.T) {
+	for _, tt := range []struct {
+		name, nodes, errorText string
+	}{
+		{"maximum", `skill-selection-hint "` + strings.Repeat("界", 160) + `"`, ""},
+		{"too long", `skill-selection-hint "` + strings.Repeat("界", 161) + `"`, "at most 160"},
+		{"multiline", `skill-selection-hint "First\nSecond"`, "single-line"},
+		{"duplicate", `skill-selection-hint ""; skill-selection-hint "Other"`, "duplicate"},
+		{"annotation", `skill-selection-hint (secret)"env://TOKEN"`, "annotation"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			source, err := ParseString("fixture.kdl", "wirecmd { "+tt.nodes+" }")
+			if tt.errorText != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.errorText) {
+					t.Fatalf("ParseString() error = %v, want %q", err, tt.errorText)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			effective, err := Compose(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if effective.SkillSelectionHint == nil || effective.SkillSelectionHint.Text != strings.Repeat("界", 160) {
+				t.Fatalf("unexpected selection hint: %#v", effective.SkillSelectionHint)
+			}
+		})
+	}
+}

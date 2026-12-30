@@ -48,6 +48,12 @@ func TestAssociatedSkillLifecycle(t *testing.T) {
 	if filepath.Base(first) != "guide" || readSkill(t, filepath.Join(link, "notes.txt")) != "supporting file" {
 		t.Fatal("incomplete linked package")
 	}
+	if got := readSkill(t, filepath.Join(link, "SKILL.md")); !strings.Contains(got, "wirecmd exec NAME") || !strings.Contains(got, "First revision") {
+		t.Fatal("managed skill missing routing note or upstream body")
+	}
+	if got := readSkill(t, filepath.Join(filepath.Dir(configFile), "independent", "SKILL.md")); strings.Contains(got, "Wirecmd usage") {
+		t.Fatal("referenced skill was modified")
+	}
 	if _, err := os.Lstat(filepath.Join(root, "independent")); !os.IsNotExist(err) {
 		t.Fatalf("reference published unexpectedly: %v", err)
 	}

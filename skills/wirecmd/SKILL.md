@@ -112,7 +112,23 @@ Registered guidance is reconciled automatically. Verify current tools and
 schemas with live discovery. Use `wirecmd skill forget` for the relevant scope
 to explicitly remove and disable observation capture for selected providers.
 
-Providers may declare associated upstream skills. Inspect `wirecmd skill status`
+For selection guidance, set `skill-selection-hint` under `wirecmd`. Give each
+provider its own `description`. For an individual MCP tool, add
+`tool "EXACT_UPSTREAM_NAME" { description "What this tool does"; }` inside the
+provider block. Use `wirecmd mcp SERVER` to find the exact name. The generated
+description can show the hint, provider purposes, and qualified tool names
+within its character budget. The body lists the tool descriptions. See
+[capability descriptions](../../docs/configuration.md#capability-descriptions).
+
+If a provider ships no skill, you can author a local package. Put a
+`SKILL.md` with its own name and description in the package directory and add
+`skill "provider-guide" { local "skills/provider-guide"; }` inside the provider
+block. The path is relative to the declaring config file. When authorized,
+publish it with `wirecmd skill sync project -- provider-guide` from the trusted
+workspace, or use `global` for a global association. A harness can discover
+the published package as a separate skill.
+
+For configured skill packages, inspect `wirecmd skill status`
 for the selected scope, and use `wirecmd skill sync` when authorized to acquire
 configured packages. Command sources require explicit `-- NAME` selection and
 run trusted installers in disposable staging without filesystem confinement.

@@ -7,6 +7,13 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Optional `skill-selection-hint` configuration for environment-specific guidance
+  in generated skill descriptions.
+- Managed associated skill copies include a Wirecmd usage note with provider
+  routing and argument discovery guidance.
+
 ### Changed
 
 - Generated skills retain the bundled selection guidance and prioritize provider

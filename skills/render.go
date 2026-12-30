@@ -42,6 +42,9 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 
 	_, descriptionLine, _ := strings.Cut(base, "\ndescription: ")
 	desc, _, _ := strings.Cut(descriptionLine, "\n")
+	if cfg != nil && cfg.SkillSelectionHint != nil && cfg.SkillSelectionHint.Text != "" {
+		desc += " " + visible(cfg.SkillSelectionHint.Text)
+	}
 	var purposes, tools, names []string
 	addProvider := func(kind, name string, purpose *config.Description) {
 		label := kind + " " + visible(name)

@@ -44,6 +44,15 @@ effective providers. Refresh uses the daemon unless --direct is explicit.
 Batch refresh attempts providers independently, with a two-minute deadline
 per provider and no browser authorization. Select one server for an ordinary
 interactive refresh. Use -- SERVER for a server name starting with a hyphen.
+Set skill-selection-hint under wirecmd for environment-wide selection
+guidance, description inside a provider for its purpose, or tool "NAME"
+{ description "..." } inside an MCP provider for an exact upstream tool.
+Tool descriptions appear in the generated inventory. Keep detailed local
+routing in LOCAL.md beside the generated SKILL.md.
+
+For a provider without a skill, add skill "NAME" { local "PATH"; } inside
+its config block. PATH is relative to the declaring config file and must
+contain a SKILL.md. Publish with skill sync for the applicable scope.
 Sync explicitly acquires configured associated skills; remove unpublishes a
 managed link and retains its revisions. Registered guidance is reconciled.
 Command sources require explicit -- NAME selection and run in disposable

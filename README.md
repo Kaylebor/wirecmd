@@ -332,7 +332,9 @@ For harness or machine routing preferences, add `LOCAL.md` beside the installed
 `SKILL.md`. The generated skill tells agents to read it if present. Wirecmd
 preserves the companion file through regeneration. Add provider `description`
 fields to expose their purpose during skill selection, and per-tool descriptions
-to declare important tools before any refresh.
+to declare important tools before any refresh. Set an optional
+[`skill-selection-hint`](docs/configuration.md#skill-selection-hint) to include
+short environment-specific routing guidance in the generated description.
 
 Installation and status use the current directory for project scope. Run them
 from the repository root for a root installation. Choose the real skills

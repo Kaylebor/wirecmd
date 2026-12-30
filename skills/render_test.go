@@ -107,7 +107,8 @@ func TestRenderObservedCatalog(t *testing.T) {
 }
 
 func TestRenderDescriptionPrioritizesRoutingMetadata(t *testing.T) {
-	cfg := &config.Config{}
+	hint := strings.Repeat("界", 160)
+	cfg := &config.Config{SkillSelectionHint: &config.Description{Text: hint}}
 	for range 25 {
 		cfg.Servers = append(cfg.Servers, config.Server{Name: strings.Repeat("a", 48)})
 	}
@@ -117,7 +118,14 @@ func TestRenderDescriptionPrioritizesRoutingMetadata(t *testing.T) {
 	})
 	got := string(Render(cfg, "wirecmd", "v1", "v1", "", nil, nil))
 	line := strings.SplitN(got, "\n", 4)[2]
-	for _, want := range []string{"OAuth", "jq", "MCP dbhub: Query SQL databases", "Tool dbhub/query"} {
+	var description string
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "description: ")), &description); err != nil {
+		t.Fatal(err)
+	}
+	if utf8.RuneCountInString(description) > 1024 || strings.Index(description, hint) > strings.Index(description, "MCP dbhub") {
+		t.Fatal("hint exceeded budget or lost priority")
+	}
+	for _, want := range []string{hint, "OAuth", "jq", "MCP dbhub: Query SQL databases", "Tool dbhub/query"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("selection description missing %q", want)
 		}
