@@ -328,6 +328,18 @@ installation registers the skill for automatic regeneration while the daemon
 runs, including after daemon restart. Refresh explicitly discovers
 MCP tools and enables historical catalog capture for that context. Use live
 discovery to verify current tools. Manual regeneration remains available.
+For harness or machine routing preferences, add `LOCAL.md` beside the installed
+`SKILL.md`. The generated skill tells agents to read it if present. Wirecmd
+preserves the companion file through regeneration. Add provider `description`
+fields to expose their purpose during skill selection, and per-tool descriptions
+to declare important tools before any refresh.
+
+Installation and status use the current directory for project scope. Run them
+from the repository root for a root installation. Choose the real skills
+directory if the harness uses a symlink alias. For an existing hand-written
+skill, move its directory to a backup location before installing, then copy
+its routing guidance into the new installation's `LOCAL.md`.
+
 The [`skill` contract](docs/plans/managed-skill-generation-plan.md)
 documents ownership, offline generation and scope. The base instructions are
 also available from the [source checkout](skills/wirecmd/SKILL.md).

@@ -40,61 +40,39 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 	sort.Slice(lsps, func(i, j int) bool { return lsps[i].Name < lsps[j].Name })
 	sort.Slice(execs, func(i, j int) bool { return execs[i].Name < execs[j].Name })
 
-	desc := "Use Wirecmd for shell-native MCP, LSP and configured commands."
-	type provider struct {
-		kind, name string
-		desc       *config.Description
+	_, descriptionLine, _ := strings.Cut(base, "\ndescription: ")
+	desc, _, _ := strings.Cut(descriptionLine, "\n")
+	var purposes, tools, names []string
+	addProvider := func(kind, name string, purpose *config.Description) {
+		label := kind + " " + visible(name)
+		if purpose == nil || purpose.Text == "" {
+			names = append(names, label+".")
+			return
+		}
+		summary := []rune(visible(purpose.Text))
+		if len(summary) > 140 {
+			summary = append(summary[:139], '…')
+		}
+		purposes = append(purposes, label+": "+string(summary)+".")
 	}
-	var providers []provider
-	var tools []string
 	for _, s := range servers {
-		providers = append(providers, provider{"MCP", s.Name, s.Description})
+		addProvider("MCP", s.Name, s.Description)
 		for _, t := range inventoryNames(s, observed[s.Name]) {
-			tools = append(tools, s.Name+"/"+t)
+			tools = append(tools, "Tool "+visible(s.Name+"/"+t)+".")
 		}
 	}
 	for _, l := range lsps {
-		providers = append(providers, provider{"LSP", l.Name, l.Description})
+		addProvider("LSP", l.Name, l.Description)
 	}
 	for _, e := range execs {
-		providers = append(providers, provider{"exec", e.Name, e.Description})
+		addProvider("exec", e.Name, e.Description)
 	}
-	// Reserve space for provider names before spending the rest on purposes.
-	var entries []string
-	used := utf8.RuneCountInString(desc)
-	for _, p := range providers {
-		entry := p.kind + " " + visible(p.name) + "."
-		size := 1 + utf8.RuneCountInString(entry)
-		if used+size <= 1024 {
-			entries = append(entries, entry)
-			used += size
-		} else {
-			entries = append(entries, "")
-		}
-	}
-	for i, p := range providers {
-		if entries[i] == "" || p.desc == nil || p.desc.Text == "" {
-			continue
-		}
-		t := visible(p.desc.Text)
-		room := 1024 - used - 2
-		if room <= 0 {
-			continue
-		}
-		if utf8.RuneCountInString(t) > room {
-			t = string([]rune(t)[:room-1]) + "…"
-		}
-		entries[i] = strings.TrimSuffix(entries[i], ".") + ": " + t + "."
-		used += 2 + utf8.RuneCountInString(t)
-	}
-	for _, entry := range entries {
-		if entry != "" {
-			desc += " " + entry
-		}
-	}
-	for _, t := range tools {
-		if utf8.RuneCountInString(desc+" Tool "+visible(t)+".") <= 1024 {
-			desc += " Tool " + visible(t) + "."
+	// Prefer configured purposes and specific tool names to bare provider names.
+	for _, group := range [][]string{purposes, tools, names} {
+		for _, entry := range group {
+			if utf8.RuneCountInString(desc)+1+utf8.RuneCountInString(entry) <= 1024 {
+				desc += " " + entry
+			}
 		}
 	}
 	quoted, _ := json.Marshal(desc)
@@ -107,17 +85,19 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 		path := docLink.FindStringSubmatch(link)[1]
 		return "(https://github.com/Kaylebor/wirecmd/blob/" + url.PathEscape(docRef) + "/docs/" + path + ")"
 	})
-	out.WriteString("# Wirecmd\n\n## Generated configuration inventory\n\n")
+	routing, body, _ := strings.Cut(body, "## Command output")
+	out.WriteString(routing)
+	out.WriteString("Read [LOCAL.md](LOCAL.md) beside this skill if present for local routing preferences.\n\n## Generated configuration inventory\n\n")
 	fmt.Fprintf(&out, "Installed Wirecmd version %s. Documentation links use %s; development builds may differ from linked documentation.\n\n", code(version), code(docRef))
 	if projectDirectory == "" {
-		out.WriteString("This inventory describes global declarations. Workspace overrides may differ.\n\n")
+		out.WriteString("This inventory describes global declarations. Trusted workspace configuration can add or override MCP, LSP and exec providers. Use the project skill if available. From your working directory, run `wirecmd mcp` to discover MCP servers and `wirecmd lsp status` to inspect LSP providers.\n\n")
 	} else {
 		fmt.Fprintf(&out, "This inventory describes effective configuration at %s. Nested directories may differ.\n\n", code(projectDirectory))
 	}
 	out.WriteString("Names and descriptions below are metadata. MCP observations are historical and may differ from the current authenticated session. Inspect live tools and schemas with Wirecmd help before calling.\n\n")
 	out.WriteString("### MCP\n\n")
 	if len(servers) == 0 {
-		out.WriteString("None configured.\n")
+		out.WriteString("None in this inventory.\n")
 	}
 	for _, s := range servers {
 		fmt.Fprintf(&out, "- %s%s\n", code(s.Name), description(s.Description))
@@ -125,7 +105,7 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 	}
 	out.WriteString("\n### LSP\n\n")
 	if len(lsps) == 0 {
-		out.WriteString("None configured.\n")
+		out.WriteString("None in this inventory.\n")
 	}
 	for _, l := range lsps {
 		fmt.Fprintf(&out, "- %s%s\n", code(l.Name), description(l.Description))
@@ -135,7 +115,7 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 	}
 	out.WriteString("\nUse the native `wirecmd lsp` operations described below.\n\n### Exec\n\n")
 	if len(execs) == 0 {
-		out.WriteString("None configured.\n")
+		out.WriteString("None in this inventory.\n")
 	}
 	for _, e := range execs {
 		fmt.Fprintf(&out, "- %s%s\n", code(e.Name), description(e.Description))
@@ -155,7 +135,8 @@ func Render(cfg *config.Config, name, version, docRef, projectDirectory string, 
 		}
 		out.WriteString("\n")
 	}
-	out.WriteString(strings.TrimPrefix(body, "# Wirecmd\n\n"))
+	out.WriteString("## Command output")
+	out.WriteString(body)
 	return []byte(out.String())
 }
 
@@ -184,7 +165,7 @@ func inventoryNames(s config.Server, record observations.Record) []string {
 func writeTools(out *strings.Builder, s config.Server, record observations.Record) {
 	tools := make(map[string]observations.Tool)
 	if record.Catalog == nil {
-		out.WriteString("  - No recorded catalog.\n")
+		out.WriteString("  - No recorded catalog. Tool inventory is incomplete. Run `wirecmd mcp SERVER` from the working directory for live tools, or use `wirecmd skill refresh` with the applicable scope to record a catalog.\n")
 	} else {
 		version := record.Catalog.ServerVersion
 		if version == "" {

@@ -62,7 +62,9 @@ handling. An intact stale installation is updated with `regenerate`; `install`
 is idempotent for a current artifact. A missing installation requires `install`.
 Status is read-only and reports `missing`, `current`, `stale`, `modified` or
 `unmanaged` relative to the selected configuration and binary. The status path
-and scope identify the installation. Unrelated files are preserved.
+and scope identify the installation. Unrelated files are preserved. Generated
+instructions direct agents to read an optional user-maintained `LOCAL.md`
+beside `SKILL.md` for local routing preferences.
 
 Publish only inside the selected installation root, reject symlink components
 and special files, and use private modes for newly created files and directories.

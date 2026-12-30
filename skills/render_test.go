@@ -59,7 +59,7 @@ func TestRenderSafeMetadataAndDescriptionBudget(t *testing.T) {
 	if strings.Contains(got, "\u202e") || strings.Contains(got, "bad`\n") {
 		t.Fatal("unsafe control characters")
 	}
-	for _, s := range []string{"\\u{000A}", "\\u{202E}", "last-tool", "global declarations", "Workspace overrides may differ"} {
+	for _, s := range []string{"\\u{000A}", "\\u{202E}", "last-tool", "global declarations", "Trusted workspace configuration can add or override"} {
 		if !strings.Contains(got, s) {
 			t.Errorf("missing %q", s)
 		}
@@ -103,5 +103,28 @@ func TestRenderObservedCatalog(t *testing.T) {
 	record.Catalog = nil
 	if !strings.Contains(render(record), "No recorded catalog") {
 		t.Fatal("missing catalog not distinguished")
+	}
+}
+
+func TestRenderDescriptionPrioritizesRoutingMetadata(t *testing.T) {
+	cfg := &config.Config{}
+	for range 25 {
+		cfg.Servers = append(cfg.Servers, config.Server{Name: strings.Repeat("a", 48)})
+	}
+	cfg.Servers = append(cfg.Servers, config.Server{
+		Name: "dbhub", Description: &config.Description{Text: "Query SQL databases"},
+		ToolDescriptions: map[string]*config.Description{"query": nil},
+	})
+	got := string(Render(cfg, "wirecmd", "v1", "v1", "", nil, nil))
+	line := strings.SplitN(got, "\n", 4)[2]
+	for _, want := range []string{"OAuth", "jq", "MCP dbhub: Query SQL databases", "Tool dbhub/query"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("selection description missing %q", want)
+		}
+	}
+	for _, want := range []string{"[LOCAL.md](LOCAL.md)", "Tool inventory is incomplete", "Trusted workspace configuration can add or override MCP, LSP and exec providers"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated body missing %q", want)
+		}
 	}
 }

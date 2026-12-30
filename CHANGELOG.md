@@ -7,6 +7,14 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Generated skills retain the bundled selection guidance and prioritize provider
+  purposes and tool names in the description. Inventory distinguishes missing
+  catalogs and points agents to discovery in their current workspace.
+- Generated skills explain tool routing and support user-maintained routing
+  guidance in a companion `LOCAL.md`.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
