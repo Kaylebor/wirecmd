@@ -1,9 +1,20 @@
 ---
 name: wirecmd
-description: Discover and compose local and remote MCP servers, native LSP operations, and configured local commands through Wirecmd's shell interface, with trusted workspace configuration, supported Streamable HTTP OAuth, age-backed and environment secret references, focused help, projected arguments, and lossless JSON calls.
+description: Use Wirecmd to discover and call local or remote MCP tools, query LSP for code navigation, run configured commands, and pipe structured results through jq. Use focused help for tool schemas and arguments, OAuth for supported remote servers, and age or environment secret references for configured credentials.
 ---
 
 # Wirecmd
+
+## Choose a route
+
+Use Wirecmd for providers and tools available only through its configuration
+or when you need shell pipelines such as filtering structured results with
+`jq`. Follow local routing preferences when choosing between equivalent
+capabilities. For example, use host `git` and `gh` for operations they already
+cover, and prefer the harness's native browser tools for browsing an active
+session. Use configured browser automation when the task needs its capabilities.
+
+## Command output
 
 Use Wirecmd as a shell-native capability interface. Keep client flags before
 the server and tool names. Structured results default to compact JSON in pipes. Terminals default to

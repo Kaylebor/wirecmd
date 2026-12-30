@@ -100,7 +100,7 @@ func TestSkillAdministrationEmptyConfigurationAndHelp(t *testing.T) {
 	}
 	assertSkillStatus(t, "current", "install", "project", ".claude/skills")
 	content := readSkill(t, filepath.Join(workspace, ".claude", "skills", "wirecmd-project", "SKILL.md"))
-	if !strings.Contains(content, "None configured") || strings.Contains(content, "../../docs/") {
+	if !strings.Contains(content, "None in this inventory") || strings.Contains(content, "../../docs/") {
 		t.Fatal("empty skill does not contain usable standalone guidance")
 	}
 }

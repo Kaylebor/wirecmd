@@ -67,11 +67,18 @@ func TestLifecycle(t *testing.T) {
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatal("identical publish rewrote file")
 	}
+	localNotes := filepath.Join(base, skillDir, "LOCAL.md")
+	if err := os.WriteFile(localNotes, []byte("Prefer host git"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	check("stale", second)
 	publish("stale", second, false)
 	check("stale", second)
 	publish("current", second, true)
 	check("current", second)
+	if notes, err := os.ReadFile(localNotes); err != nil || string(notes) != "Prefer host git" {
+		t.Fatalf("local notes changed during regeneration: %q, %v", notes, err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
