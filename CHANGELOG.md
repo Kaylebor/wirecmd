@@ -7,6 +7,11 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Optional `skill-selection-hint` configuration for environment-specific guidance
+  in generated skill descriptions.
+
 ### Changed
 
 - Generated skills retain the bundled selection guidance and prioritize provider

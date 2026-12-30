@@ -164,6 +164,7 @@ type Source struct {
 	LSPs    []LSPSource
 	Execs   []ExecSource
 	Provenance
+	SkillSelectionHint *Description
 }
 
 // SecretsSource is a potentially partial secret-provider configuration layer.
@@ -286,12 +287,13 @@ type OAuthSource struct {
 // Config is the complete source-syntax-independent configuration model
 // consumed by execution.
 type Config struct {
-	Root    *Root
-	GitRoot GitRoot
-	Secrets Secrets
-	Servers []Server
-	LSPs    []LSP
-	Execs   []Exec
+	Root               *Root
+	GitRoot            GitRoot
+	Secrets            Secrets
+	Servers            []Server
+	LSPs               []LSP
+	Execs              []Exec
+	SkillSelectionHint *Description
 }
 
 // Secrets is the complete secret-provider configuration consumed by secret
@@ -485,6 +487,10 @@ func Compose(sources ...*Source) (*Config, error) {
 		if source.GitRoot != nil {
 			gitRoot := *source.GitRoot
 			config.GitRoot = gitRoot
+		}
+		if source.SkillSelectionHint != nil {
+			hint := *source.SkillSelectionHint
+			config.SkillSelectionHint = &hint
 		}
 		if source.Secrets != nil && source.Secrets.Age != nil && len(source.Secrets.Age.Identities) != 0 {
 			config.Secrets.Age = &AgeSecrets{
@@ -725,7 +731,7 @@ func validate(config *Config) error {
 	if config.Root != nil && config.Root.Path == "" {
 		return validationError(config.Root.Provenance, config.Root.Provenance.Path, "path must not be empty")
 	}
-	if len(config.Servers) == 0 && len(config.LSPs) == 0 && len(config.Execs) == 0 {
+	if len(config.Servers) == 0 && len(config.LSPs) == 0 && len(config.Execs) == 0 && config.SkillSelectionHint == nil {
 		return fmt.Errorf("configuration: expected at least one server or exec profile")
 	}
 	if config.Secrets.Age != nil {
@@ -1004,6 +1010,15 @@ func parseDocument(file string, doc *document.Document) (*Source, error) {
 				return nil, err
 			}
 			source.GitRoot = &gitRoot
+		case "skill-selection-hint":
+			if source.SkillSelectionHint != nil {
+				return nil, fmt.Errorf("wirecmd.skill-selection-hint: duplicate skill-selection-hint")
+			}
+			hint, err := parseSkillSelectionHint(file, child)
+			if err != nil {
+				return nil, err
+			}
+			source.SkillSelectionHint = hint
 		case "secrets":
 			if source.Secrets != nil {
 				return nil, fmt.Errorf("wirecmd.secrets: duplicate secrets")

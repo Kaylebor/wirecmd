@@ -15,6 +15,7 @@ func TestSkillAdministrationGlobalAndProject(t *testing.T) {
 	home := os.Getenv("HOME")
 	global := filepath.Join(configHome, "wirecmd", "config.kdl")
 	writeSkillConfig(t, global, `wirecmd {
+        skill-selection-hint "Use Wirecmd for internal documentation."
         mcp "docs" {
             description "Global documentation"
             tool "search" { description "Find documentation"; }
@@ -35,7 +36,7 @@ func TestSkillAdministrationGlobalAndProject(t *testing.T) {
 	}
 	assertSkillStatus(t, "current", "install", "global")
 	globalContent := readSkill(t, globalSkill)
-	for _, want := range []string{"name: wirecmd\n", "Global documentation", "Find documentation", buildinfo.Version()} {
+	for _, want := range []string{"name: wirecmd\n", "Global documentation", "Find documentation", "Use Wirecmd for internal documentation.", buildinfo.Version()} {
 		if !strings.Contains(globalContent, want) {
 			t.Errorf("global skill missing %q", want)
 		}
@@ -57,7 +58,7 @@ func TestSkillAdministrationGlobalAndProject(t *testing.T) {
 	}
 	assertSkillStatus(t, "current", "install", "project")
 	projectContent := readSkill(t, projectSkill)
-	for _, want := range []string{"name: wirecmd-project\n", "Project documentation", "Find documentation", "report", project} {
+	for _, want := range []string{"name: wirecmd-project\n", "Project documentation", "Find documentation", "Use Wirecmd for internal documentation.", "report", project} {
 		if !strings.Contains(projectContent, want) {
 			t.Errorf("project skill missing %q", want)
 		}
@@ -67,7 +68,7 @@ func TestSkillAdministrationGlobalAndProject(t *testing.T) {
 			t.Errorf("project skill contains %q", absent)
 		}
 	}
-	writeSkillConfig(t, projectConfig, `wirecmd { mcp "docs" { description "Updated project documentation"; }; }`)
+	writeSkillConfig(t, projectConfig, `wirecmd { skill-selection-hint "Use Wirecmd for project runbooks."; mcp "docs" { description "Updated project documentation"; }; }`)
 	assertSkillStatus(t, "stale", "status", "project")
 	if code, output, _ := invoke(t, []string{"skill", "install", "project"}); code != exitUserAction || !strings.Contains(output, "skill_stale") {
 		t.Fatalf("stale installation: code=%d output=%s", code, output)
@@ -75,6 +76,16 @@ func TestSkillAdministrationGlobalAndProject(t *testing.T) {
 	assertSkillStatus(t, "current", "regenerate", "project")
 	if got := readSkill(t, projectSkill); !strings.Contains(got, "Updated project documentation") {
 		t.Fatal("regeneration did not apply effective metadata")
+	}
+	projectContent = readSkill(t, projectSkill)
+	if !strings.Contains(projectContent, "Use Wirecmd for project runbooks.") || strings.Contains(projectContent, "Use Wirecmd for internal documentation.") {
+		t.Fatal("regeneration did not replace inherited selection hint")
+	}
+	writeSkillConfig(t, projectConfig, `wirecmd { skill-selection-hint ""; }`)
+	assertSkillStatus(t, "stale", "status", "project")
+	assertSkillStatus(t, "current", "regenerate", "project")
+	if got := readSkill(t, projectSkill); strings.Contains(got, "Use Wirecmd for internal documentation.") || strings.Contains(got, "Use Wirecmd for project runbooks.") {
+		t.Fatal("regeneration did not clear the selection hint")
 	}
 	if readSkill(t, globalSkill) != globalContent {
 		t.Fatal("project regeneration changed the global skill")

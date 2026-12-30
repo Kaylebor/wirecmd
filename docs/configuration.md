@@ -94,6 +94,27 @@ sessions. See [automatic synchronization](plans/automatic-managed-skills-plan.md
 An explicit path may have any filename; only automatic workspace discovery uses
 the `.wirecmd/config.kdl` name.
 
+## Skill selection hint
+
+Set an optional hint for when an agent should choose Wirecmd in your environment.
+
+```kdl
+wirecmd {
+    skill-selection-hint "Use Wirecmd for internal SQL and issue search. Use the host browser for signed-in tabs."
+}
+```
+
+The global skill uses the global hint. A trusted workspace can inherit it,
+replace it, or clear it with `skill-selection-hint ""`. The hint accepts literal
+single-line text without control or formatting characters and is limited to 160
+Unicode characters after trimming leading and trailing whitespace.
+
+The hint follows the bundled guidance and precedes provider and tool metadata
+in the generated description. The description stays within 1,024 characters.
+Harnesses that expose skill descriptions can include the hint in the initial
+agent prompt. Keep sensitive content out of the hint and put detailed routing
+instructions in the optional `LOCAL.md` companion.
+
 ## Capability descriptions
 
 MCP, LSP and exec definitions accept an optional literal `description` for

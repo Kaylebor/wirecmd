@@ -39,7 +39,11 @@ characters escaped and distinctly presented as configuration data. It never
 materializes provider values or includes commands, arguments, wired endpoints,
 environment values or secret references from configuration. The skill
 description is limited to 1,024 characters; the body retains the complete
-inventory, including tools with empty descriptions. The
+inventory, including tools with empty descriptions. An optional literal
+`skill-selection-hint` composes as a scalar with explicit empty clearing.
+Generation places it after the bundled guidance and before provider and tool
+metadata. It accepts up to 160 Unicode characters after trimming whitespace
+and applies only to the generated skill description. The
 [observed inventories slice](observed-inventories-plan.md) adds applicable
 historical tool metadata through explicit refresh and regeneration.
 
