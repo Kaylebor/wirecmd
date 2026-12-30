@@ -107,6 +107,9 @@ wirecmd {
     skill-selection-hint "Use Wirecmd for internal SQL. Use host git and gh for repository work."
     mcp "dbhub" {
         description "Query approved SQL databases"
+        tool "execute_sql" {
+            description "Run a SQL query against the configured database."
+        }
     }
 }
 ```
@@ -116,6 +119,33 @@ provider's purpose comes from its own [description](#capability-descriptions).
 When this metadata fits the description budget, the generated frontmatter
 includes both the hint and `MCP dbhub: Query approved SQL databases.` The
 provider purpose is also available in the generated inventory.
+
+Use `tool "NAME" { description "…" }` inside an MCP provider for a short
+description of a specific tool. Use the exact name from `wirecmd mcp dbhub`,
+which may differ from the example. This declares the tool in the generated
+inventory even before a catalog refresh. After refresh, a nonempty configured
+description takes precedence over the observed description in that inventory.
+The frontmatter can include the qualified tool name `dbhub/execute_sql` when
+space permits. The tool description text appears in the skill body.
+
+For provider-specific workflows, examples, or recovery steps, associate a skill
+package with the provider. You can author one yourself if the provider ships
+none. Add this inside the same `mcp "dbhub"` block:
+
+```kdl
+skill "dbhub-guide" {
+    local "skills/dbhub-guide"
+}
+```
+
+The path is relative to the declaring config file. Give the package a
+`SKILL.md` with its own name and description, then publish it with
+`wirecmd skill sync project -- dbhub-guide` from the trusted workspace, or use
+`global` for a global association. Harnesses that discover the published
+package can surface its description independently. A stronger config layer
+can replace an inherited source or remove the association with
+`skill "dbhub-guide" #false`.
+See [associated provider skills](plans/associated-skills-plan.md).
 
 The global skill uses the global hint. A trusted workspace can inherit it,
 replace it, or clear it with `skill-selection-hint ""`. The hint accepts literal
