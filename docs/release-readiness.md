@@ -25,24 +25,26 @@ release with:
 go install github.com/Kaylebor/wirecmd@latest
 ```
 
-The reproducible v0.8.0 installation is:
+The reproducible v0.9.0 installation is:
 
 ```sh
-go install github.com/Kaylebor/wirecmd@v0.8.0
+go install github.com/Kaylebor/wirecmd@v0.9.0
 ```
 
 Linux and macOS are supported. Apple Silicon has native CI and maintainer M2
 smoke evidence; Intel macOS is CI-qualified without a physical-device claim.
 Windows remains unsupported.
 
-The v0.8.0 release supports the public CLI, KDL configuration,
+The v0.9.0 release supports the public CLI, KDL configuration,
 structured result and error contracts, daemon/direct split, stdio and
 Streamable HTTP and legacy HTTP+SSE MCP transports, SDK-backed OAuth for
 Streamable HTTP, MCP resources, and the documented native LSP operations,
 including document pull diagnostics. It also supports caller-local configured
 commands with environment secret injection, configuration-aware managed skills,
 explicit associated skill acquisition, historical MCP tool inventories and
-automatic reconciliation of skills and compatible retained sessions.
+automatic reconciliation of skills and compatible retained sessions. Managed
+skills support selection hints and a local routing companion. Managed provider
+skill copies include guidance for invoking their provider through Wirecmd.
 Modern and legacy initialized stdio and Streamable HTTP are qualified, as is
 legacy HTTP+SSE using the official Go SDK. Transparent OAuth for legacy SSE
 remains deferred under the [SSE milestone](plans/sse-plan.md). The release also

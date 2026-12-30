@@ -1,6 +1,6 @@
 # Current Roadmap
 
-Status: authoritative current-state handoff after v0.8.0; later items remain a
+Status: authoritative current-state handoff after v0.9.0; later items remain a
 decision queue
 
 ## Purpose
@@ -24,7 +24,7 @@ documents and non-authoritative working material.
 
 ## Current baseline
 
-Wirecmd v0.8.0 is the current stable release. Wirecmd is a shell-native
+Wirecmd v0.9.0 is the current stable release. Wirecmd is a shell-native
 capability client and local daemon. MCP is its first upstream adapter rather
 than the harness-facing abstraction. The baseline surface includes:
 
@@ -105,6 +105,14 @@ implemented. The
 [managed skills proposal](notes/managed-skills-proposal.md) records the
 incremental delivery direction and decisions still needing qualification.
 The README and public positioning review is incorporated in this release.
+
+## Implemented v0.9.0 milestone
+
+Generated skills preserve general selection guidance and prioritize provider
+purposes and tool names in the description. An optional
+[selection hint](configuration.md#skill-selection-hint) adds environment
+routing guidance, and `LOCAL.md` carries detailed instructions. Managed
+provider skills direct callers to Wirecmd for live argument discovery.
 
 ## Decision queue
 

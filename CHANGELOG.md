@@ -7,20 +7,25 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
 ### Added
 
-- Optional `skill-selection-hint` configuration for environment-specific guidance
-  in generated skill descriptions.
-- Managed associated skill copies include a Wirecmd usage note with provider
-  routing and argument discovery guidance.
+- Optional `skill-selection-hint` adds a short environment-specific cue to
+  generated skill descriptions. Trusted workspaces can inherit, replace, or
+  clear the global hint.
+- Managed provider skills include a Wirecmd usage note that identifies the
+  configured provider and directs agents to live tool and argument discovery.
+  Run `wirecmd skill sync` again to update existing managed copies.
+- Generated Wirecmd skills point agents to an optional `LOCAL.md` companion
+  for local routing and recovery instructions.
 
 ### Changed
 
-- Generated skills retain the bundled selection guidance and prioritize provider
-  purposes and tool names in the description. Inventory distinguishes missing
-  catalogs and points agents to discovery in their current workspace.
-- Generated skills explain tool routing and support user-maintained routing
-  guidance in a companion `LOCAL.md`.
+- Generated skill descriptions retain the bundled selection guidance and
+  prioritize configured provider purposes and known tools within the character
+  limit. The inventory flags missing MCP catalogs and points agents to live
+  discovery from their working directory.
 
 ## [0.8.0] - 2026-12-29
 
@@ -189,7 +194,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hover, document symbols, and workspace symbols.
 - Terminal-aware pretty output alongside deterministic compact JSON.
 
-[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Kaylebor/wirecmd/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Kaylebor/wirecmd/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Kaylebor/wirecmd/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Kaylebor/wirecmd/compare/v0.5.0...v0.6.0
