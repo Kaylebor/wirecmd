@@ -57,6 +57,11 @@ published package and allow other associations to proceed.
 
 Wirecmd validates the Agent Skills name and YAML frontmatter, and publishes a
 complete private package copy via an owned symlink in the selected skills directory.
+Managed copies include a Wirecmd usage note immediately below the original
+frontmatter. The note identifies the configured provider and directs readers to
+Wirecmd help for invocation syntax and live schemas. The published digest covers
+the note. The original source and in-place references are unchanged. Sync an
+older managed copy again to publish the usage note.
 The link target and manifest live in private XDG state. Existing unrelated,
 modified or ambiguously owned destinations are refused. Names `wirecmd` and
 `wirecmd-project` are reserved. Each skill name must be distinct in the selected

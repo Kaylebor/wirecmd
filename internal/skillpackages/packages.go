@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -20,7 +21,14 @@ import (
 )
 
 type Owner struct{ Scope, Anchor, Family, Provider, Name string }
-type Package struct{ SourceID, Revision, Version, Description, ProviderVersion string }
+type Package struct {
+	SourceID, Revision, Version, Description, ProviderVersion string
+	GuidanceVersion                                           int `json:",omitempty"`
+}
+
+// GuidanceVersion identifies the managed body note used in new publications.
+const GuidanceVersion = 1
+
 type Status struct {
 	State   string
 	Package *Package
@@ -254,7 +262,7 @@ func inspect(loc location, owner Owner) (Status, error) {
 	if json.Unmarshal(mf, &m) != nil || m.Format != 1 || m.Owner != owner || m.Destination != loc.dest {
 		return Status{State: "modified"}, nil
 	}
-	digest, err := tree(filepath.Join(rev, owner.Name), "")
+	digest, err := tree(filepath.Join(rev, owner.Name), "", "")
 	if err != nil || digest != m.Digest {
 		return Status{State: "modified"}, nil
 	}
@@ -357,7 +365,7 @@ func Publish(base, relativeSkillsDir string, owner Owner, sourceDir string, meta
 			resultErr = errors.Join(resultErr, os.RemoveAll(rev))
 		}
 	}()
-	digest, err := tree(source, filepath.Join(rev, owner.Name), protected...)
+	digest, err := tree(source, filepath.Join(rev, owner.Name), usageNote(owner), protected...)
 	if err != nil {
 		if len(protected) != 0 {
 			return Status{}, errors.New("cannot copy protected skill package")
@@ -368,6 +376,7 @@ func Publish(base, relativeSkillsDir string, owner Owner, sourceDir string, meta
 	if err != nil {
 		return Status{}, err
 	}
+	metadata.GuidanceVersion = GuidanceVersion
 	metadata.Version = declared.Version
 	metadata.Description = declared.Description
 	if containsProtected([]byte(metadata.Version), protected) || containsProtected([]byte(metadata.Description), protected) ||
@@ -544,7 +553,24 @@ func containsProtected(data []byte, protected []string) bool {
 	return false
 }
 
-func tree(source, destination string, protected ...string) (string, error) {
+func usageNote(owner Owner) string {
+	// Escape arbitrary configured names and keep them as display text, not
+	// interpolated shell arguments.
+	provider := "`" + strings.ReplaceAll(strconv.QuoteToASCII(owner.Provider), "`", `\x60`) + "`"
+	intro := "**Wirecmd usage.** This skill is associated with Wirecmd provider " + provider + ". "
+	switch strings.ToLower(owner.Family) {
+	case "mcp":
+		return intro + "Use `wirecmd mcp SERVER` to list its tools and `wirecmd --help mcp SERVER tool TOOL` for the live schema and argument syntax. Replace `SERVER` and `TOOL` with the configured server and exact tool names."
+	case "lsp":
+		return intro + "Use `wirecmd lsp status` to inspect configured providers and `wirecmd --help lsp` for native operations and arguments."
+	case "exec":
+		return intro + "Use `wirecmd --help exec` for invocation syntax and `wirecmd exec NAME` with the configured profile name."
+	default:
+		return intro + "Use the main Wirecmd skill for invocation guidance."
+	}
+}
+
+func tree(source, destination, note string, protected ...string) (string, error) {
 	hash := sha256.New()
 	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -584,6 +610,15 @@ func tree(source, destination string, protected ...string) (string, error) {
 		}
 		if containsProtected(data, protected) {
 			return errors.New("skill file contains a protected value")
+		}
+		if rel == "SKILL.md" && note != "" {
+			data, err = skillmetadata.WithBodyNote(data, note)
+			if err != nil {
+				return err
+			}
+			if containsProtected(data, protected) {
+				return errors.New("skill file contains a protected value")
+			}
 		}
 		executable := info.Mode().Perm()&0111 != 0
 		sum := sha256.Sum256(data)

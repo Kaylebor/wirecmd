@@ -145,8 +145,9 @@ skill "dbhub" {
 
 Run `wirecmd skill sync project -- dbhub` from the trusted workspace, or use
 `global` for a global association. Choose an upstream skill revision
-appropriate to your deployment. For examples written as native MCP calls,
-inspect the live Wirecmd tool schema before invoking the tool.
+appropriate to your deployment. The managed copy includes a short Wirecmd usage
+note that identifies the configured provider and points to live schema help.
+An in-place `reference` keeps its own body.
 
 For providers without an upstream package, or when you need site-specific
 workflows, author your own. This is a separate example inside the same

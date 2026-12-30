@@ -161,7 +161,7 @@ func inspectAssociatedSkill(base, dir string, a associatedSkill) (associatedSkil
 		if s.Revision == "" {
 			s.Revision = s.Digest
 		}
-		if p.SourceID != sourceID || p.ProviderVersion != s.RequiredVersion {
+		if p.SourceID != sourceID || p.ProviderVersion != s.RequiredVersion || p.GuidanceVersion != skillpackages.GuidanceVersion {
 			s.Status = "stale"
 			s.Path = ""
 		}
