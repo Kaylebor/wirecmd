@@ -129,8 +129,28 @@ The frontmatter can include the qualified tool name `dbhub/execute_sql` when
 space permits. The tool description text appears in the skill body.
 
 For provider-specific workflows, examples, or recovery steps, associate a skill
-package with the provider. You can author one yourself if the provider ships
-none. Add this inside the same `mcp "dbhub"` block:
+package with the provider. DBHub publishes a
+[first-party query skill](https://github.com/bytebase/dbhub/blob/v2.9.0/skills/dbhub/SKILL.md).
+To use the package from DBHub v2.9.0, add this inside your existing `mcp "dbhub"`
+block:
+
+```kdl
+skill "dbhub" {
+    git "https://github.com/bytebase/dbhub.git" {
+        ref "v2.9.0"
+        path "skills/dbhub"
+    }
+}
+```
+
+Run `wirecmd skill sync project -- dbhub` from the trusted workspace, or use
+`global` for a global association. Choose an upstream skill revision
+appropriate to your deployment. For examples written as native MCP calls,
+inspect the live Wirecmd tool schema before invoking the tool.
+
+For providers without an upstream package, or when you need site-specific
+workflows, author your own. This is a separate example inside the same
+`mcp "dbhub"` block:
 
 ```kdl
 skill "dbhub-guide" {
