@@ -7,33 +7,39 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - Optional provider descriptions for MCP, LSP and exec, and per-tool MCP
   descriptions, with configuration composition and provenance for
   managed capability discovery.
-- Explicit global and project managed skill installation, regeneration and
-  status from the binary, with embedded version-specific instructions and
-  configuration-aware provider inventories.
+- Configuration-aware global and project agent skills with explicit installation,
+  regeneration and status, embedded version-specific instructions, and proactive
+  provider and tool inventories.
 - Explicit MCP inventory refresh and forget, private historical tool metadata
   for opted-in contexts, opportunistic complete discovery capture and provider
   failure isolation during batch refresh.
-
-- Associated provider skill declarations, explicit local and Git package
-  synchronization, independent skill references, retained managed symlinks,
-  and provider-version compatibility reporting. YAML v4 validates skill metadata.
+- Associated provider skills from local directories, Git repositories and
+  independent references, with retained managed symlinks, revision tracking and
+  explicit provider-version compatibility reporting. YAML v4 validates skill metadata.
 - Explicitly selected command-based skill acquisition using disposable staging,
   configured environment and secret references, and validated package publication.
-- Automatic regeneration of registered capability skills, project trust withdrawal,
-  and opt-in historical inventory refresh on retained stdio tool-list notifications.
+  Installer staging does not provide filesystem confinement.
+- Automatic regeneration of registered capability skills, withdrawal of intact
+  owned project publications on trust revocation, and opt-in historical inventory
+  refresh on retained stdio tool-list notifications.
 
 ### Changed
 
 - Automatically adopt verified configuration changes and reconcile retained
-  sessions selectively while preserving compatible instances.
+  sessions selectively while preserving compatible instances. Explicit daemon
+  reload retires all sessions.
 - Clarified local and remote MCP, Streamable HTTP, OAuth, secret references,
   LSP, configured commands and project-aware sessions in public onboarding.
-- Incremented the private daemon protocol to 17 for inventory identity, version evidence and verified configuration adoption. Restart any running Wirecmd daemon after upgrading.
+- Incremented the private daemon protocol to 17 for inventory identity, version
+  evidence and verified configuration adoption. Restart any running Wirecmd daemon
+  after upgrading.
 
 ## [0.7.0] - 2026-12-15
 
@@ -168,7 +174,8 @@ and releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hover, document symbols, and workspace symbols.
 - Terminal-aware pretty output alongside deterministic compact JSON.
 
-[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Kaylebor/wirecmd/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Kaylebor/wirecmd/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Kaylebor/wirecmd/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Kaylebor/wirecmd/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Kaylebor/wirecmd/compare/v0.4.0...v0.5.0

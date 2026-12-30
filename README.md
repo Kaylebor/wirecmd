@@ -70,10 +70,10 @@ go install github.com/Kaylebor/wirecmd@latest
 wirecmd --version
 ```
 
-To install v0.7.0 exactly:
+To install v0.8.0 exactly:
 
 ```sh
-go install github.com/Kaylebor/wirecmd@v0.7.0
+go install github.com/Kaylebor/wirecmd@v0.8.0
 ```
 
 Linux and macOS are supported; see [release readiness](docs/release-readiness.md)
@@ -310,8 +310,7 @@ contacts the daemon, resolves secrets, or opens OAuth.
 
 ## Learn more
 
-Managed skill installation is available in current source builds. Install a
-configuration-aware agent skill from the Wirecmd binary:
+Install a configuration-aware agent skill from Wirecmd v0.8.0 or newer:
 
 ```sh
 wirecmd skill install global

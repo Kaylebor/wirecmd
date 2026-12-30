@@ -1,6 +1,6 @@
 # Current Roadmap
 
-Status: authoritative current-state handoff after v0.7.0; later items remain a
+Status: authoritative current-state handoff after v0.8.0; later items remain a
 decision queue
 
 ## Purpose
@@ -24,7 +24,7 @@ documents and non-authoritative working material.
 
 ## Current baseline
 
-Wirecmd v0.7.0 is the current stable release. Wirecmd is a shell-native
+Wirecmd v0.8.0 is the current stable release. Wirecmd is a shell-native
 capability client and local daemon. MCP is its first upstream adapter rather
 than the harness-facing abstraction. The baseline surface includes:
 
@@ -91,9 +91,9 @@ secret injection. Brokered execution, per-command execution defaults, and
 additional delivery mechanisms remain research topics in the
 [configured command note](notes/exec-secrets-proposal.md).
 
-## Managed capability discovery
+## Implemented v0.8.0 milestone
 
-The current initiative is configuration-aware agent skills, proactive tool
+This milestone adds configuration-aware agent skills, proactive tool
 inventories and associated provider skill management. The six slices,
 [capability descriptions](plans/capability-descriptions-plan.md),
 [managed skill generation](plans/managed-skill-generation-plan.md),
@@ -101,10 +101,10 @@ inventories and associated provider skill management. The six slices,
 [associated provider skills](plans/associated-skills-plan.md),
 [command-based skill acquisition](plans/command-skill-acquisition-plan.md), and
 [automatic synchronization](plans/automatic-managed-skills-plan.md) are
-implemented locally. The
+implemented. The
 [managed skills proposal](notes/managed-skills-proposal.md) records the
 incremental delivery direction and decisions still needing qualification.
-The README and public positioning review is incorporated in the local changes.
+The README and public positioning review is incorporated in this release.
 
 ## Decision queue
 
